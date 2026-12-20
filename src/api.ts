@@ -4,6 +4,7 @@ import type {
   EditSettings,
   Job,
   Project,
+  CharacterSuggestion,
   ProjectStats,
   ProjectSummary,
   Scene,
@@ -126,6 +127,14 @@ export async function mergeFlowClips(id: string, clips: File[]): Promise<{ proje
   return request<{ project: Project }>(`/api/projects/${id}/flow-clips/merge`, {
     method: 'POST',
     body: form,
+  });
+}
+
+export async function suggestCharacter(id: string): Promise<{ suggestion: CharacterSuggestion }> {
+  if (IS_MOCK) throw new Error('Switch the studio to Live API mode to get an AI character suggestion.');
+  return request<{ suggestion: CharacterSuggestion }>(`/api/projects/${id}/character/suggest`, {
+    method: 'POST',
+    body: JSON.stringify({}),
   });
 }
 

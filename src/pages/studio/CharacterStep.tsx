@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, ImagePlus, Lock, Mic, Palette, Sparkles, Upload } from 'lucide-react';
-import { api } from '../../api';
+import { ArrowRight, Check, Copy, ImagePlus, Lock, Mic, Palette, Sparkles, Upload } from 'lucide-react';
+import { api, suggestCharacter as getCharacterSuggestion } from '../../api';
 import { useApp } from '../../context';
-import type { Character, CharacterPreset } from '../../types';
+import type { Character, CharacterPreset, CharacterSuggestion } from '../../types';
 import type { StepProps } from './types';
 
 const EXPRESSIONS = ['Grounded', 'Warm', 'Curious', 'Confident', 'Playful', 'Urgent'];
@@ -113,6 +113,9 @@ export default function CharacterStep({ project, config, goTo, onProject }: Step
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestion, setSuggestion] = useState<CharacterSuggestion | null>(null);
+  const [suggestionError, setSuggestionError] = useState('');
   const [voiceTouched, setVoiceTouched] = useState(Boolean(project.character?.voiceId));
 
   const update = (patch: Partial<FormState>) => setForm((prev) => ({ ...prev, ...patch }));
@@ -123,6 +126,8 @@ export default function CharacterStep({ project, config, goTo, onProject }: Step
 
   const applyPreset = (preset: CharacterPreset) => {
     setError('');
+    setSuggestion(null);
+    setSuggestionError('');
     update({
       name: preset.name,
       role: preset.role,
@@ -138,6 +143,64 @@ export default function CharacterStep({ project, config, goTo, onProject }: Step
       presetId: preset.id,
       imageUrl: preset.imageUrl,
     });
+  };
+
+  const chooseWithAI = async () => {
+    if (suggesting || !config.health.llm.configured) return;
+    setSuggesting(true);
+    setSuggestionError('');
+    setError('');
+    try {
+      const { suggestion: next } = await getCharacterSuggestion(project.id);
+      const suggestedFields = {
+        name: next.name,
+        role: next.role,
+        description: next.description,
+        style: next.style,
+        wardrobe: next.wardrobe,
+        expression: next.expression,
+        pose: next.pose,
+        framing: next.framing,
+        voiceId: voiceTouched ? form.voiceId : next.voiceId,
+        accent: next.accent,
+        traitsText: next.traits.join(', '),
+      };
+      if (next.presetId) {
+        const preset = config.characters.find((item) => item.id === next.presetId);
+        if (!preset) throw new Error('The suggested preset is not available in this studio.');
+        applyPreset(preset);
+        update({
+          ...suggestedFields,
+          presetId: preset.id,
+          imageUrl: preset.imageUrl,
+        });
+        toast(`${next.name} selected for this story.`, 'success');
+      } else {
+        update({
+          ...suggestedFields,
+          presetId: null,
+          imageUrl: '',
+        });
+        toast(`AI suggested ${next.species}. Generate its image in Flow, then upload it here.`, 'info');
+      }
+      setSuggestion(next);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'AI could not suggest a character.';
+      setSuggestionError(msg);
+      toast(msg, 'error');
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
+  const copyImagePrompt = async () => {
+    if (!suggestion?.imagePrompt) return;
+    try {
+      await navigator.clipboard.writeText(suggestion.imagePrompt);
+      toast('Flow character prompt copied.', 'success');
+    } catch {
+      setSuggestionError('Clipboard access is unavailable. Select the prompt text and copy it manually.');
+    }
   };
 
   const uploadImage = async (file: File | undefined | null) => {
@@ -226,8 +289,8 @@ export default function CharacterStep({ project, config, goTo, onProject }: Step
             Cast your <em>AI talent.</em>
           </h1>
           <p className="step-sub">
-            One character, consistent across every scene. Start from a studio preset or upload your own reference
-            image, then shape the look, wardrobe and voice.
+            Let AI match a character to your story. It can select a studio preset or prepare a custom, Flow-ready
+            character prompt; custom images still need to be generated in Flow and uploaded here.
           </p>
         </div>
         <div className="step-aside-note">
@@ -254,22 +317,41 @@ export default function CharacterStep({ project, config, goTo, onProject }: Step
                 <span className="eyebrow">01 · Identity</span>
                 <h2 className="section-title">Choose a starting point</h2>
               </div>
-              <button
-                type="button"
-                className={`btn btn-sm ${form.presetId === null && form.imageUrl ? 'btn-lime' : 'btn-dark'}`}
-                onClick={() => fileRef.current?.click()}
-                disabled={uploading}
-              >
-                {uploading ? (
-                  <>
-                    <span className="spinner spinner-sm" /> Uploading…
-                  </>
-                ) : (
-                  <>
-                    <Upload size={15} /> Upload your own
-                  </>
-                )}
-              </button>
+              <div className="character-action-buttons">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-lime"
+                  onClick={() => void chooseWithAI()}
+                  disabled={suggesting || uploading || saving || !config.health.llm.configured}
+                  title="Uses your configured Live AI text model; it does not generate an image or video."
+                >
+                  {suggesting ? (
+                    <>
+                      <span className="spinner spinner-sm" /> Choosing…
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles size={15} /> Let AI choose
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${form.presetId === null && form.imageUrl ? 'btn-lime' : 'btn-dark'}`}
+                  onClick={() => fileRef.current?.click()}
+                  disabled={uploading || suggesting}
+                >
+                  {uploading ? (
+                    <>
+                      <span className="spinner spinner-sm" /> Uploading…
+                    </>
+                  ) : (
+                    <>
+                      <Upload size={15} /> Upload your own
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             <div className="preset-grid">
@@ -324,6 +406,34 @@ export default function CharacterStep({ project, config, goTo, onProject }: Step
                 <strong>Your own</strong>
                 <span>Drop an image or click to upload</span>
               </button>
+            </div>
+            <div className="character-ai-card">
+              <p className="field-hint">
+                AI casting uses one short request to your configured text model. It does not generate images or video.
+                {!config.health.llm.configured && ' Live AI is not configured on this server.'}
+              </p>
+              {suggestionError && <div className="inline-error">{suggestionError}</div>}
+              {suggestion && (
+                <div className="character-ai-result">
+                  <strong>
+                    AI picked {suggestion.name}
+                    {suggestion.kind === 'animal' ? ` · ${suggestion.species}` : ''}
+                  </strong>
+                  <p>{suggestion.reason}</p>
+                  {suggestion.imagePrompt && (
+                    <div className="character-flow-prompt">
+                      <p className="field-hint">
+                        Generate this reference image in Google Flow, then upload it above. Flow is not connected
+                        directly to the Studio.
+                      </p>
+                      <textarea className="textarea" rows={4} readOnly value={suggestion.imagePrompt} />
+                      <button type="button" className="btn btn-sm btn-dark" onClick={() => void copyImagePrompt()}>
+                        <Copy size={14} /> Copy Flow prompt
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             <input
               ref={fileRef}

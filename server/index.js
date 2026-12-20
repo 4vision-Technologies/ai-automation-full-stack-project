@@ -25,6 +25,7 @@ import {
   enhanceIdeas,
   enhanceScript,
   llmStatus,
+  suggestCharacter,
 } from './llm.js';
 import {
   createProject,
@@ -442,6 +443,16 @@ app.post('/api/projects/:id/character/image', upload.single('image'), async (req
   };
   await saveProject(project);
   res.json({ project, character: project.character });
+});
+
+app.post('/api/projects/:id/character/suggest', async (req, res) => {
+  const project = await mustProject(req.params.id);
+  if (!project.dna) throw httpError(400, 'Analyze a reference before suggesting a character.');
+  if (!llmStatus().configured) {
+    throw httpError(503, 'AI character suggestions require a configured Live AI key.');
+  }
+  const suggestion = await suggestCharacter(project);
+  res.json({ suggestion });
 });
 
 app.post('/api/projects/:id/character', async (req, res) => {

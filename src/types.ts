@@ -174,6 +174,25 @@ export interface Character {
   updatedAt?: string;
 }
 
+export interface CharacterSuggestion {
+  kind: 'human' | 'animal';
+  species: string;
+  presetId: string | null;
+  name: string;
+  role: string;
+  description: string;
+  style: string;
+  wardrobe: string;
+  expression: string;
+  pose: string;
+  framing: string;
+  voiceId: string;
+  traits: string[];
+  accent: string;
+  reason: string;
+  imagePrompt: string;
+}
+
 export interface Scene {
   id: string;
   index: number;

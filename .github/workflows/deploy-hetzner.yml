@@ -1,0 +1,82 @@
+name: Deploy to Hetzner
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hetzner-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DEPLOY_HOST: ${{ vars.HETZNER_HOST }}
+      DEPLOY_USER: ${{ vars.HETZNER_USER }}
+      DEPLOY_PORT: ${{ vars.HETZNER_PORT }}
+      DEPLOY_PATH: ${{ vars.HETZNER_PATH }}
+      DEPLOY_SERVICE: ${{ vars.HETZNER_SERVICE }}
+      DEPLOY_SSH_KEY: ${{ secrets.HETZNER_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.HETZNER_KNOWN_HOSTS }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build live frontend
+        run: npm run build
+        env:
+          VITE_API_MODE: live
+
+      - name: Deploy to Hetzner
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$DEPLOY_HOST" || -z "$DEPLOY_USER" || -z "$DEPLOY_PORT" || -z "$DEPLOY_PATH" || -z "$DEPLOY_SERVICE" || -z "$DEPLOY_SSH_KEY" || -z "$DEPLOY_KNOWN_HOSTS" ]]; then
+            echo "Configure the HETZNER_* repository variables and secrets before deploying."
+            exit 1
+          fi
+
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          [[ "$DEPLOY_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]
+          [[ "$DEPLOY_PORT" =~ ^[0-9]+$ ]]
+          [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9._/-]+$ && "$DEPLOY_PATH" != *".."* ]]
+          [[ "$DEPLOY_SERVICE" =~ ^[A-Za-z0-9_.@-]+$ ]]
+
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/hetzner_deploy"
+          chmod 600 "$HOME/.ssh/hetzner_deploy"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+          eval "$(ssh-agent -s)"
+          ssh-add "$HOME/.ssh/hetzner_deploy" </dev/null
+
+          remote="$DEPLOY_USER@$DEPLOY_HOST"
+          ssh_options=(-p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$HOME/.ssh/known_hosts")
+          rsync_ssh="ssh -p $DEPLOY_PORT -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+
+          ssh "${ssh_options[@]}" "$remote" "mkdir -p '$DEPLOY_PATH/dist' '$DEPLOY_PATH/server' '$DEPLOY_PATH/public'"
+          rsync -az --delete -e "$rsync_ssh" dist/ "$remote:$DEPLOY_PATH/dist/"
+          rsync -az --delete -e "$rsync_ssh" server/ "$remote:$DEPLOY_PATH/server/"
+          rsync -az --delete -e "$rsync_ssh" public/ "$remote:$DEPLOY_PATH/public/"
+          rsync -az -e "$rsync_ssh" package.json package-lock.json "$remote:$DEPLOY_PATH/"
+
+          ssh "${ssh_options[@]}" "$remote" "cd '$DEPLOY_PATH' && npm ci --omit=dev && sudo -n /usr/bin/systemctl restart '$DEPLOY_SERVICE' && systemctl is-active --quiet '$DEPLOY_SERVICE'"

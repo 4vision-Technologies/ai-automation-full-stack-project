@@ -29,7 +29,15 @@ const ENV_TEMPLATE = `# Default: front-end preview powered by browser models
 VITE_API_MODE=mock
 
 # Live: connect to the server API
-VITE_API_MODE=live`;
+VITE_API_MODE=live
+
+# Server-side real AI video, speech and optional lip-sync
+KLING_API_KEY=
+ELEVENLABS_API_KEY=
+ELEVENLABS_VOICE_ID=
+# Optional JSON map from Studio voice names to ElevenLabs voice IDs
+ELEVENLABS_VOICE_MAP=
+ELEVENLABS_LIPSYNC_ENABLED=false`;
 
 const STACK: {
   component: string;
@@ -47,31 +55,31 @@ const STACK: {
   },
   {
     component: 'Backend',
-    tech: 'Node.js + NestJS',
-    detail: 'Rest, validation and orchestration behind /api/*',
+    tech: 'Node.js + Express',
+    detail: 'Current API, validation and orchestration behind /api/*',
     icon: Server,
-    status: 'planned',
+    status: 'today',
   },
   {
     component: 'Database',
-    tech: 'PostgreSQL',
-    detail: 'Projects, characters, scripts, exports',
+    tech: 'JSON project files',
+    detail: 'Single shared workspace stored under data/projects/',
     icon: Database,
-    status: 'planned',
+    status: 'today',
   },
   {
     component: 'Background jobs',
-    tech: 'Redis + BullMQ',
-    detail: 'Queues for renders, exports and generation jobs',
+    tech: 'In-process jobs',
+    detail: 'Render progress is temporary; a durable queue is a future upgrade',
     icon: Workflow,
-    status: 'planned',
+    status: 'today',
   },
   {
     component: 'File storage',
-    tech: 'AWS S3 / Cloudflare R2',
-    detail: 'Uploads, scene frames, drafts and exports',
+    tech: 'Local project folders',
+    detail: 'Uploads, generated scene clips, audio, drafts and exports',
     icon: Cloud,
-    status: 'planned',
+    status: 'today',
   },
   {
     component: 'AI intelligence',
@@ -89,31 +97,31 @@ const STACK: {
   },
   {
     component: 'Video generation',
-    tech: 'AI video generation APIs',
-    detail: 'AI Video Generation Engine scene clips',
+    tech: 'Kling 4.0 Flash',
+    detail: 'Real image-to-video clips per storyboard scene',
     icon: Clapperboard,
-    status: 'planned',
+    status: 'today',
   },
   {
     component: 'Voice generation',
-    tech: 'AI voice APIs',
-    detail: 'Narration per scene for the Automated Video Editing Engine',
+    tech: 'ElevenLabs',
+    detail: 'Mapped provider voices, per-scene narration and optional lip-sync',
     icon: AudioLines,
-    status: 'planned',
+    status: 'today',
   },
   {
     component: 'Video processing',
     tech: 'FFmpeg',
-    detail: 'Editing Engine cuts, captions, audio mix and Platform Optimization encodes',
+    detail: 'Scene transitions, captions, audio mixing and platform encodes',
     icon: Film,
-    status: 'planned',
+    status: 'today',
   },
   {
     component: 'Authentication',
-    tech: 'JWT / OAuth',
-    detail: 'Accounts, sessions and workspace access',
+    tech: 'Reverse-proxy Basic Auth',
+    detail: 'Required on the current deployment; app-level multi-user auth is not implemented',
     icon: Lock,
-    status: 'planned',
+    status: 'today',
   },
   {
     component: 'Infrastructure',
@@ -389,10 +397,34 @@ export default function Settings() {
                   }
                 />
                 <StatusRow
-                  ok={Boolean(media?.ffmpeg && media?.ffprobe && media?.tts)}
+                  ok={Boolean(media?.ffmpeg && media?.ffprobe)}
                   icon={Film}
-                  title="Media tools"
-                  detail="FFmpeg, FFprobe and speech synthesis for local draft renders"
+                  title="FFmpeg tools"
+                  detail={media?.ffmpeg && media?.ffprobe ? 'FFmpeg and FFprobe are ready' : 'Install ffmpeg and ffprobe on the server'}
+                />
+                <StatusRow
+                  ok={Boolean(media?.aiVideo)}
+                  icon={Clapperboard}
+                  title="Kling AI video"
+                  detail={media?.aiVideo ? 'Configured · final renders use generated video clips' : 'Not configured · final video rendering is blocked, not replaced with still-image motion'}
+                />
+                <StatusRow
+                  ok={Boolean(media?.elevenLabs)}
+                  icon={AudioLines}
+                  title="ElevenLabs speech"
+                  detail={
+                    !media?.elevenLabs
+                      ? 'Not configured · set the server-side API key and a voice ID'
+                      : media.voiceMap
+                        ? 'Configured · Studio voice options map to distinct ElevenLabs voice IDs'
+                        : 'Configured · all Studio voice options use the single ELEVENLABS_VOICE_ID'
+                  }
+                />
+                <StatusRow
+                  ok={Boolean(media?.lipsync)}
+                  icon={Workflow}
+                  title="Character lip-sync"
+                  detail={media?.lipsync ? 'Enabled · dialogue video and audio are sent to ElevenLabs' : 'Optional · enable on the server for spoken character dialogue'}
                 />
               </>
             )}

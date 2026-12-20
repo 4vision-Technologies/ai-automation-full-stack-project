@@ -572,7 +572,7 @@ export const mockApi = {
         ok: true,
         mode: 'mock',
         llm: { configured: false, model: 'mock-llm', baseUrl: 'in-browser' },
-        media: { ffmpeg: false, ffprobe: false, tts: false },
+        media: { ffmpeg: false, ffprobe: false, tts: false, aiVideo: false, elevenLabs: false, voiceMap: false, lipsync: false },
       },
     };
   },

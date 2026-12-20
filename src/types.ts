@@ -79,7 +79,15 @@ export interface AppConfig {
     ok: boolean;
     mode: 'ai' | 'demo' | 'mock';
     llm: { configured: boolean; model: string; baseUrl: string };
-    media: { ffmpeg: boolean; ffprobe: boolean; tts: boolean };
+    media: {
+      ffmpeg: boolean;
+      ffprobe: boolean;
+      tts: boolean;
+      aiVideo: boolean;
+      elevenLabs: boolean;
+      voiceMap: boolean;
+      lipsync: boolean;
+    };
   };
 }
 
@@ -200,6 +208,8 @@ export interface Scene {
   title: string;
   onScreenText: string;
   vo: string;
+  dialogue?: string;
+  dialogueVoiceId?: string;
   visual: string;
   action: string;
   camera: string;
@@ -234,10 +244,21 @@ export interface ProductionFrame {
   status: string;
 }
 
+export interface GeneratedMediaAsset {
+  sceneId: string;
+  url: string;
+  duration: number;
+  provider?: string;
+  lipSynced?: boolean;
+  voiceId?: string;
+}
+
 export interface Production {
   status: string;
   frames: ProductionFrame[];
   generatedAt: string | null;
+  videoScenes?: GeneratedMediaAsset[];
+  audioScenes?: GeneratedMediaAsset[];
   width?: number;
   height?: number;
 }

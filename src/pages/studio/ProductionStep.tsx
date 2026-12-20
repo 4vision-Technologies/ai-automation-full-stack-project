@@ -18,10 +18,10 @@ import { useApp } from '../../context';
 import type { StepProps } from './types';
 
 const BUILD_STEPS = [
-  'Grading cinematic backgrounds',
-  'Compositing your character with rim light',
-  'Laying out headlines, captions and brand kit',
-  'Rendering scene frames at 1080×1920',
+  'Preparing the storyboard preview',
+  'Compositing character and background',
+  'Laying out headlines and captions',
+  'Rendering still previews at 1080×1920',
   'Checking safe zones and finishing touches',
 ];
 
@@ -140,11 +140,10 @@ export default function ProductionStep({ project, config, onProject, goTo }: Ste
               <Clapperboard size={14} /> Step 06 · Scene production
             </div>
             <h1 className="display step-title">
-              Rendering your scenes <em>now.</em>
+              Preparing scene previews <em>now.</em>
             </h1>
             <p className="step-sub">
-              Each frame is composited at full resolution with {character?.name || 'your character'}, the scene
-              background, on-screen typography and captions.
+              These are storyboard stills, not the final animated clips. Kling creates real motion later in Auto-edit.
             </p>
           </div>
         </div>
@@ -204,8 +203,7 @@ export default function ProductionStep({ project, config, onProject, goTo }: Ste
             Every frame, in <em>{character?.name || 'your character'}&rsquo;s</em> world.
           </h1>
           <p className="step-sub">
-            {frames.length} scenes generated from your approved storyboard. Review each frame, then let the
-            auto-editor add motion, voice, music and cuts.
+            {frames.length} storyboard preview frames are ready. Kling generates a separate moving video clip for every scene in Auto-edit.
           </p>
         </div>
         <div className="production-actions">
@@ -260,6 +258,14 @@ export default function ProductionStep({ project, config, onProject, goTo }: Ste
               <span className="micro-label">Narration</span>
               <p className="scene-detail-quote">“{scene.vo}”</p>
             </div>
+            {scene.dialogue?.trim() && (
+              <div className="scene-detail-block">
+                <span className="micro-label">
+                  Character dialogue · {config.voices.find((item) => item.id === scene.dialogueVoiceId)?.name || character?.voiceId || 'Default voice'}
+                </span>
+                <p className="scene-detail-quote">“{scene.dialogue}”</p>
+              </div>
+            )}
             <div className="scene-detail-block">
               <span className="micro-label">Visual direction</span>
               <p>{scene.visual}</p>

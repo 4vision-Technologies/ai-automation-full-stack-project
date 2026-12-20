@@ -58,7 +58,15 @@ const app = express();
 const jobs = new Map();
 const projectLocks = new Map();
 
-let mediaStatus = { ffmpeg: false, ffprobe: false, tts: false };
+let mediaStatus = {
+  ffmpeg: false,
+  ffprobe: false,
+  tts: false,
+  aiVideo: false,
+  elevenLabs: false,
+  voiceMap: false,
+  lipsync: false,
+};
 const BG_IDS = new Set(BACKGROUNDS.map((bg) => bg.id));
 const ALLOWED_ASPECTS = ['9:16', '16:9', '1:1'];
 const ALLOWED_RESOLUTIONS = ['720p', '1080p', '4K'];
@@ -82,6 +90,14 @@ function publicJob(job) {
     error: job.error,
     createdAt: job.createdAt,
   };
+}
+
+function safeJobError(error) {
+  const message = String(error?.publicMessage || error?.message || 'The render failed. Please try again.');
+  return message
+    .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{20,}\b/g, '[redacted key]')
+    .slice(0, 600);
 }
 
 function startJob(kind, projectId, runner) {
@@ -116,10 +132,8 @@ function startJob(kind, projectId, runner) {
     } catch (error) {
       console.error(`[job:${kind}:${job.id}]`, error);
       job.status = 'error';
-      job.error = kind === 'export'
-        ? 'The export could not be created. Your project is saved; please try again.'
-        : 'The video draft could not be created. Your script and settings are saved; please try again.';
-      job.message = 'Could not finish video';
+      job.error = `${kind === 'export' ? 'Export failed' : 'Video draft failed'}: ${safeJobError(error)} (reference ${job.id})`;
+      job.message = job.error;
     } finally {
       projectLocks.delete(projectId);
       if (jobs.size > 80) {
@@ -139,6 +153,30 @@ async function mustProject(id) {
   const project = await getProject(id);
   if (!project) throw httpError(404, 'Project not found');
   return project;
+}
+
+function validateRenderConfiguration(project, settings) {
+  if (!process.env.KLING_API_KEY) {
+    throw httpError(503, 'Real AI video rendering is unavailable: add KLING_API_KEY to the server environment. Still-image video fallback is disabled.');
+  }
+  if (!mediaStatus.ffmpeg || !mediaStatus.ffprobe) {
+    throw httpError(503, 'Video rendering requires ffmpeg and ffprobe on the server.');
+  }
+  if (
+    process.env.NODE_ENV === 'production'
+    && settings.voiceId !== 'none'
+    && (!process.env.ELEVENLABS_API_KEY || !(process.env.ELEVENLABS_VOICE_ID || process.env.ELEVENLABS_VOICE_MAP))
+  ) {
+    throw httpError(503, 'Voiceover is unavailable: configure ELEVENLABS_API_KEY and an ElevenLabs voice ID on the server.');
+  }
+  const hasDialogue = (project.script?.scenes || []).some((scene) => String(scene.dialogue || '').trim());
+  if (hasDialogue && (
+    !process.env.ELEVENLABS_API_KEY
+    || !(process.env.ELEVENLABS_VOICE_ID || process.env.ELEVENLABS_VOICE_MAP)
+    || process.env.ELEVENLABS_LIPSYNC_ENABLED !== 'true'
+  )) {
+    throw httpError(503, 'Character dialogue requires an ElevenLabs voice ID and ELEVENLABS_LIPSYNC_ENABLED=true.');
+  }
 }
 
 function defaultEdit(project) {
@@ -187,6 +225,10 @@ function sanitizeScript(rawScript, project) {
       title: text(raw?.title || raw?.onScreenText, `Scene ${i + 1}`, 90),
       onScreenText: text(raw?.onScreenText || raw?.title, `Scene ${i + 1}`, 90),
       vo: text(raw?.vo, '', 900),
+      dialogue: text(raw?.dialogue, '', 900),
+      dialogueVoiceId: VOICES.some((voice) => voice.id === raw?.dialogueVoiceId)
+        ? raw.dialogueVoiceId
+        : project.character?.voiceId || 'Daniel',
       visual: text(raw?.visual, '', 900),
       action: text(raw?.action, '', 600),
       camera: text(raw?.camera, 'Slow cinematic push-in', 90),
@@ -604,6 +646,7 @@ app.post('/api/projects/:id/edit/render', async (req, res) => {
   if (!project.script?.scenes?.length) throw httpError(400, 'Generate a storyboard first');
   if (!project.character?.name) throw httpError(400, 'Choose a character first');
   const merged = normalizeSettings(project, req.body?.settings || {});
+  validateRenderConfiguration(project, merged);
   const snapshot = deepClone(project);
   const job = startJob('draft', project.id, async (report) => {
     const result = await renderDraft(snapshot, { settings: merged, onProgress: report });
@@ -618,6 +661,11 @@ app.post('/api/projects/:id/edit/render', async (req, res) => {
       width: result.width,
       height: result.height,
     };
+    fresh.production = {
+      ...fresh.production,
+      videoScenes: result.sceneAssets,
+      audioScenes: result.audioAssets,
+    };
     fresh.exports = [];
     fresh.stage = 'edit';
     await saveProject(fresh);
@@ -627,6 +675,8 @@ app.post('/api/projects/:id/edit/render', async (req, res) => {
       width: result.width,
       height: result.height,
       settings: merged,
+      videoScenes: result.sceneAssets,
+      audioScenes: result.audioAssets,
     };
   });
   res.status(202).json({ job: publicJob(job) });
@@ -668,6 +718,8 @@ app.post('/api/projects/:id/exports', async (req, res) => {
   const preset = EXPORT_PRESETS.find((item) => item.id === req.body?.presetId) || EXPORT_PRESETS[1];
   const aspect = ALLOWED_ASPECTS.includes(req.body?.aspect) ? req.body.aspect : preset.aspect;
   const resolution = ALLOWED_RESOLUTIONS.includes(req.body?.resolution) ? req.body.resolution : preset.resolution;
+  const settings = normalizeSettings(project, project.edit?.settings);
+  validateRenderConfiguration(project, settings);
   const dims = aspectDims(aspect, resolution);
   const exportId = uid('exp_');
   const record = {
@@ -717,6 +769,11 @@ app.post('/api/projects/:id/exports', async (req, res) => {
             completedAt: new Date().toISOString(),
           });
           fresh.stage = 'export';
+          fresh.production = {
+            ...fresh.production,
+            videoScenes: result.sceneAssets,
+            audioScenes: result.audioAssets,
+          };
           fresh.updatedAt = new Date().toISOString();
           fresh.rev = (fresh.rev || 0) + 1;
           await saveProject(fresh);
@@ -738,7 +795,7 @@ app.post('/api/projects/:id/exports', async (req, res) => {
         const rec = fresh?.exports?.find((item) => item.id === exportId);
         if (fresh && rec) {
           rec.status = 'error';
-          rec.error = 'The export could not be created. Your project is saved; please try again.';
+          rec.error = safeJobError(error);
           await saveProject(fresh);
         }
         throw error;
@@ -802,7 +859,7 @@ async function start() {
   app.listen(PORT, () => {
     const llm = llmStatus();
     console.log(`\n  4Vision Technologies API ready → http://localhost:${PORT}`);
-    console.log(`  Intelligence: ${llm.configured ? `live (${llm.model})` : 'local demo engine'} · Media: ffmpeg=${mediaStatus.ffmpeg} tts=${mediaStatus.tts}\n`);
+    console.log(`  Intelligence: ${llm.configured ? `live (${llm.model})` : 'local demo engine'} · Media: ffmpeg=${mediaStatus.ffmpeg} Kling=${mediaStatus.aiVideo} ElevenLabs=${mediaStatus.elevenLabs} lip-sync=${mediaStatus.lipsync}\n`);
   });
 }
 

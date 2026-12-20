@@ -52,6 +52,7 @@ function newScene(index: number, bgKey: string, expression: string, pose: string
     title: 'New beat',
     onScreenText: 'New beat',
     vo: '',
+    dialogue: '',
     visual: '',
     action: '',
     camera: 'Slow cinematic push-in',
@@ -514,6 +515,29 @@ export default function ScriptStep({ project, config, onProject, goTo }: StepPro
                     maxLength={900}
                     onChange={(event) => editScene(scene.id, { vo: event.target.value })}
                   />
+                </label>
+                <label className="field field-full">
+                  <span className="field-label">Character dialogue (spoken on-camera)</span>
+                  <textarea
+                    className="textarea"
+                    rows={2}
+                    value={scene.dialogue || ''}
+                    maxLength={900}
+                    placeholder="Optional: a short line the visible character says aloud."
+                    onChange={(event) => editScene(scene.id, { dialogue: event.target.value })}
+                  />
+                  <select
+                    className="select"
+                    value={scene.dialogueVoiceId || character?.voiceId || config.voices[0]?.id || 'Daniel'}
+                    onChange={(event) => editScene(scene.id, { dialogueVoiceId: event.target.value })}
+                  >
+                    {config.voices.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        Dialogue voice · {item.name} ({item.locale})
+                      </option>
+                    ))}
+                  </select>
+                  <small className="field-hint">Requires ElevenLabs speech and lip-sync to be enabled on the server.</small>
                 </label>
                 <label className="field field-full">
                   <span className="field-label">Visual direction</span>

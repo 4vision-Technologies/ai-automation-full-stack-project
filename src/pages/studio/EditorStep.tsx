@@ -47,8 +47,8 @@ const GRADES: { value: EditSettings['colorGrade']; label: string; swatch: string
 
 const AUTO_STEPS = [
   { icon: Layers, title: 'Sequence & transitions', copy: 'Every scene arranged per storyboard with soft cuts, whip pans, flash cuts, match cuts, fades and zoom punches.' },
-  { icon: Play, title: 'Motion & camera', copy: 'Push-ins, pull-outs and drifting pans give each frame subtle, cinematic movement.' },
-  { icon: Mic, title: 'Voiceover & sync', copy: 'Your character’s voice is synthesized per scene, then the cut is retimed so narration and visuals breathe.' },
+  { icon: Play, title: 'AI video & camera', copy: 'Kling generates a real moving clip for each scene from the selected character reference and action prompt.' },
+  { icon: Mic, title: 'Voiceover & sync', copy: 'ElevenLabs creates per-scene speech; dialogue scenes require the optional lip-sync service.' },
   { icon: Music, title: 'Score & mix', copy: 'A procedurally composed music bed tailored to the mood, ducked under narration and limited to broadcast-safe peaks.' },
   { icon: Type, title: 'Captions & typography', copy: 'Burned-in headlines and captions with safe-zone placement plus a consistent brand kit.' },
   { icon: Palette, title: 'Color & polish', copy: 'Per-scene grades, gentle brightness and contrast balance, and H.264/AAC encoding with fast start.' },
@@ -128,6 +128,8 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
   const previewUrl = project.edit?.previewUrl || null;
   const isMockPreview = Boolean(previewUrl && previewUrl.startsWith('mock:'));
   const scenes = project.script?.scenes || [];
+  const sceneAssets = project.production?.videoScenes || [];
+  const audioAssets = project.production?.audioScenes || [];
   const totalPlanned = scenes.reduce((sum, scene) => sum + (Number(scene.duration) || 0), 0);
 
   const update = <K extends keyof EditSettings>(key: K, value: EditSettings[K]) => {
@@ -137,6 +139,10 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
   const runRender = async () => {
     if (rendering || flowMerging) return;
     setError('');
+    if (!IS_MOCK && !config.health.media.aiVideo) {
+      setError('Kling is not configured on the server. Final video rendering is blocked rather than replaced with still-image motion.');
+      return;
+    }
     setRendering(true);
     setProgress(0);
     setMessage('Queueing render');
@@ -209,8 +215,8 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
             The edit, <em>done for you.</em>
           </h1>
           <p className="step-sub">
-            Voiceover, score, captions, motion, transitions and color are assembled automatically. Tune the look,
-            render a draft, and watch it right here.
+            Kling generates a separate moving clip for each scene; voice, score, captions, transitions and color are
+            assembled automatically. Provider usage may consume account credits.
           </p>
         </div>
         <div className="script-meta-row">
@@ -254,7 +260,7 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
                   </div>
                   <p className="render-message">{message || 'Preparing production timeline'}</p>
                   <p className="field-hint centered">
-                    Synthesizing voiceover, composing music, applying motion and encoding.
+                    Generating Kling clips, synthesizing speech, editing transitions and encoding.
                   </p>
                 </div>
               ) : previewUrl ? (
@@ -287,9 +293,9 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
                     single pass.
                   </p>
                   <ul className="check-list compact">
-                    <li>Character narration for every scene</li>
+                    <li>Real AI-generated motion for each scene</li>
                     <li>Composed score mixed under narration</li>
-                    <li>Illustrated scenes with camera motion, captions &amp; transitions</li>
+                    <li>Optional character lip-sync for dialogue</li>
                   </ul>
                 </div>
               )}
@@ -333,6 +339,11 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
             {error && (
               <div className="inline-error editor-error">
                 <AlertCircle size={15} /> {error}
+              </div>
+            )}
+            {!IS_MOCK && !config.health.media.aiVideo && (
+              <div className="inline-error editor-error">
+                <AlertCircle size={15} /> Configure Kling on the server before generating final video clips.
               </div>
             )}
           </section>
@@ -510,6 +521,36 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
               <span>{formatTime(totalPlanned)}</span>
             </div>
           </section>
+          {sceneAssets.length > 0 && (
+            <section className="card timeline-card">
+              <div className="section-head-row">
+                <div>
+                  <span className="eyebrow"><Film size={14} /> Generated assets</span>
+                  <h2 className="section-title">Scene clips &amp; speech</h2>
+                </div>
+                <span className="pill pill-lime">{sceneAssets.length}/{scenes.length} clips saved</span>
+              </div>
+              <div className="scene-asset-grid">
+                {sceneAssets.map((asset, index) => {
+                  const audio = audioAssets.find((item) => item.sceneId === asset.sceneId);
+                  return (
+                    <article className="scene-asset-card" key={asset.sceneId}>
+                      <div className="scene-asset-meta">
+                        <strong>Scene {String(index + 1).padStart(2, '0')}</strong>
+                        <span>{asset.provider || 'AI video'} · {asset.lipSynced ? 'lip-synced' : 'video ready'}</span>
+                      </div>
+                      <video src={asset.url} controls playsInline preload="metadata" />
+                      {audio && <audio src={audio.url} controls preload="none" />}
+                    </article>
+                  );
+                })}
+              </div>
+              <p className="field-hint">
+                Retry by rendering again. Successfully generated scene clips and speech are saved and reused when their
+                prompt, character, voice, or output format has not changed.
+              </p>
+            </section>
+          )}
         </div>
 
         <aside className="editor-controls-col">

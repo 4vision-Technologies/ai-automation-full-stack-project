@@ -253,7 +253,7 @@ ${JSON.stringify(baseIdeas.map((i) => ({ title: i.title, angle: i.angle })))}`;
 }
 
 const MOTION_SET = new Set(['in', 'out', 'pan-left', 'pan-right']);
-const SCENE_TEXT_FIELDS = ['label', 'onScreenText', 'vo', 'visual', 'action', 'camera', 'transition', 'expression', 'pose', 'sfx'];
+const SCENE_TEXT_FIELDS = ['label', 'onScreenText', 'vo', 'dialogue', 'visual', 'action', 'camera', 'transition', 'expression', 'pose', 'sfx'];
 
 export async function enhanceScript(project, baseScript) {
   const system =
@@ -277,6 +277,7 @@ Return strict JSON:
       "label": "chapter label (2-4 words)",
       "onScreenText": "kinetic headline (2-5 words)",
       "vo": "voiceover for this scene, 12-24 words, natural spoken rhythm",
+      "dialogue": "optional short line spoken directly by the visible character; only use it when the character speaks on camera, and do not repeat the VO",
       "visual": "one vivid visual direction sentence",
       "action": "what the character is doing and their expression",
       "camera": "camera movement",

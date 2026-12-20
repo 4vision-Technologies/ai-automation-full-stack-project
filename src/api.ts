@@ -171,14 +171,15 @@ export async function pollJob(
   onUpdate?: (job: Job) => void,
   isCancelled?: () => boolean
 ): Promise<Job> {
-  // Poll until the job finishes. Renders typically take a few seconds in mock mode.
-  for (let attempt = 0; attempt < 900; attempt += 1) {
+  // AI video jobs can take several minutes; keep the long-running job observable.
+  const maxAttempts = IS_MOCK ? 900 : 2400;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     if (isCancelled?.()) throw new Error('cancelled');
     const { job } = await api.getJob(jobId);
     onUpdate?.(job);
     if (job.status === 'done') return job;
     if (job.status === 'error') throw new Error(job.error || 'Render failed');
-    await sleep(IS_MOCK ? 220 : 650);
+    await sleep(IS_MOCK ? 220 : 3000);
   }
   throw new Error('Render is taking too long. Check the studio again in a moment.');
 }

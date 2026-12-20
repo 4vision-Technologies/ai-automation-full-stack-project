@@ -1,11 +1,14 @@
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import sharp from 'sharp';
 import { BACKGROUNDS, VOICES } from './presets.js';
-import { aspectDims, generateFrame } from './frames.js';
+import { aspectDims, resolveCharacterPath } from './frames.js';
 import { synthesizeMusic } from './music.js';
 import { projectFile, projectUrl } from './store.js';
 import { clamp, hashString, uid } from './utils.js';
+import { generateElevenLabsLipsync, generateElevenLabsSpeech, generateKlingScene } from './ai-media.js';
 
 const FPS = 24;
 const BG_IDS = new Set(BACKGROUNDS.map((bg) => bg.id));
@@ -114,55 +117,192 @@ function voiceTail(settings) {
   return { lead: 0.24, tail: 0.46 };
 }
 
-async function synthesizeVoice(text, voice, index, workDir) {
+function elevenLabsVoiceId(voice) {
+  const rawMap = process.env.ELEVENLABS_VOICE_MAP;
+  if (rawMap) {
+    let map;
+    try {
+      map = JSON.parse(rawMap);
+    } catch {
+      throw new Error('ELEVENLABS_VOICE_MAP must be a JSON object mapping Studio voice IDs to ElevenLabs voice IDs.');
+    }
+    if (!map || Array.isArray(map) || typeof map !== 'object') {
+      throw new Error('ELEVENLABS_VOICE_MAP must be a JSON object mapping Studio voice IDs to ElevenLabs voice IDs.');
+    }
+    const mapped = map[voice.id];
+    if (typeof mapped === 'string' && mapped.trim()) return mapped.trim();
+  }
+  return String(process.env.ELEVENLABS_VOICE_ID || '').trim();
+}
+
+function mediaSignature(value) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 20);
+}
+
+async function fileSignature(file) {
+  return createHash('sha256').update(await fs.readFile(file)).digest('hex');
+}
+
+async function clearOlderCachedAssets(directory, prefix, keepPath) {
+  const entries = await fs.readdir(directory, { withFileTypes: true });
+  await Promise.all(entries
+    .filter((entry) => entry.isFile() && entry.name.startsWith(prefix))
+    .map((entry) => {
+      const file = path.join(directory, entry.name);
+      return file === keepPath ? Promise.resolve() : fs.rm(file, { force: true });
+    }));
+}
+
+async function synthesizeVoice(text, voice, index, workDir, projectId) {
   const clean = String(text || '').trim();
   if (!clean) return null;
   const raw = path.join(workDir, `vo-${index}-raw.wav`);
   const wav = path.join(workDir, `vo-${index}.wav`);
-  await run('say', ['-v', voice.id, '-r', String(voice.rate || 170), '-o', raw, '--data-format=LEI16@44100', clean], { timeout: 45000 });
-  await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', raw, '-ar', '44100', '-ac', '2', wav], { timeout: 30000 });
-  const duration = await probeDuration(wav);
-  return { wav, duration };
-}
-
-function motionExpression(motion, frames, settings) {
-  const strength = settings.motion === 'subtle' ? 0.5 : 1;
-  const zoomIn = 0.05 * strength;
-  const zoomOut = 0.055 * strength;
-  const panZoom = 0.03 * strength;
-  const panBase = 1.018;
-  switch (motion) {
-    case 'out':
-      return {
-        z: `max(1.0,${(1 + zoomOut).toFixed(4)}-${(zoomOut / frames).toFixed(7)}*on)`,
-        x: 'iw/2-(iw/zoom/2)',
-        y: 'ih/2-(ih/zoom/2)',
-      };
-    case 'pan-right':
-      return {
-        z: `min(${(panBase + panZoom).toFixed(4)},${panBase.toFixed(4)}+${(panZoom / frames).toFixed(7)}*on)`,
-        x: `(iw-iw/zoom)*on/${frames}`,
-        y: 'ih/2-(ih/zoom/2)',
-      };
-    case 'pan-left':
-      return {
-        z: `min(${(panBase + panZoom).toFixed(4)},${panBase.toFixed(4)}+${(panZoom / frames).toFixed(7)}*on)`,
-        x: `(iw-iw/zoom)*(1-on/${frames})`,
-        y: 'ih/2-(ih/zoom/2)',
-      };
-    default:
-      return {
-        z: `min(${(1 + zoomIn).toFixed(4)},${(1.006).toFixed(4)}+${(zoomIn / frames).toFixed(7)}*on)`,
-        x: 'iw/2-(iw/zoom/2)',
-        y: 'ih/2-(ih/zoom/2)',
-      };
+  const selectedVoice = process.env.ELEVENLABS_API_KEY ? elevenLabsVoiceId(voice) : '';
+  if (process.env.ELEVENLABS_API_KEY && !selectedVoice) {
+    throw new Error(`No ElevenLabs voice is configured for “${voice.id}”. Set ELEVENLABS_VOICE_ID or map this voice in ELEVENLABS_VOICE_MAP.`);
   }
+  if (!process.env.ELEVENLABS_API_KEY && process.env.NODE_ENV === 'production') {
+    throw new Error('ElevenLabs voice generation is unavailable: ELEVENLABS_API_KEY is not configured on the server.');
+  }
+
+  const mediaDir = projectFile(projectId, 'generated-media');
+  await fs.mkdir(mediaDir, { recursive: true });
+  const signature = mediaSignature({
+    text: clean,
+    voice: voice.id,
+    providerVoice: selectedVoice || voice.id,
+    model: process.env.ELEVENLABS_MODEL_ID || 'eleven_multilingual_v2',
+    stability: process.env.ELEVENLABS_STABILITY || '0.48',
+    similarity: process.env.ELEVENLABS_SIMILARITY || '0.78',
+    style: process.env.ELEVENLABS_STYLE || '0.2',
+  });
+  const prefix = `audio-${String(index + 1).padStart(2, '0')}-`;
+  const savedWav = path.join(mediaDir, `${prefix}${signature}.wav`);
+  try {
+    await fs.access(savedWav);
+    const cachedDuration = await probeDuration(savedWav);
+    if (cachedDuration > 0) {
+      await fs.copyFile(savedWav, wav);
+      return {
+        wav,
+        duration: cachedDuration,
+        voiceId: voice.id,
+        url: projectUrl(projectId, 'generated-media', path.basename(savedWav)),
+      };
+    }
+    console.warn(`[render] ignoring invalid cached voice asset ${path.basename(savedWav)}`);
+    await fs.rm(savedWav, { force: true });
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+
+  if (process.env.ELEVENLABS_API_KEY) {
+    const mp3 = path.join(workDir, `vo-${index}.mp3`);
+    await generateElevenLabsSpeech({ text: clean, outputPath: mp3, voiceId: selectedVoice });
+    await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', mp3, '-ar', '44100', '-ac', '2', wav], { timeout: 30000 });
+  } else {
+    await run('say', ['-v', voice.id, '-r', String(voice.rate || 170), '-o', raw, '--data-format=LEI16@44100', clean], { timeout: 45000 });
+    await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', raw, '-ar', '44100', '-ac', '2', wav], { timeout: 30000 });
+  }
+  const duration = await probeDuration(wav);
+  if (duration <= 0) throw new Error('Generated voiceover has no measurable audio duration.');
+  await fs.copyFile(wav, savedWav);
+  await clearOlderCachedAssets(mediaDir, prefix, savedWav);
+  return {
+    wav,
+    duration,
+    voiceId: voice.id,
+    url: projectUrl(projectId, 'generated-media', path.basename(savedWav)),
+  };
 }
 
 function videoEncoder(resolution, isIntermediate = false) {
   if (isIntermediate) return ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '18', '-pix_fmt', 'yuv420p'];
   if (resolution === '4K') return ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '21', '-pix_fmt', 'yuv420p'];
   return ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p'];
+}
+
+function escapeXml(value) {
+  return String(value || '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&apos;',
+  })[char]);
+}
+
+function wrapText(value, maxLength, maxLines) {
+  const words = String(value || '').trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && next.length > maxLength) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    lines.length = maxLines;
+    lines[maxLines - 1] = `${lines[maxLines - 1].replace(/[.,;:!?-]*$/, '')}…`;
+  }
+  return lines;
+}
+
+async function createTextOverlay(project, scene, index, totalScenes, settings, width, height, workDir) {
+  const headline = scene.onScreenText || scene.title || scene.label;
+  const speech = settings.captions ? (scene.dialogue || scene.vo || '') : '';
+  const headlineLines = wrapText(headline, Math.max(14, Math.floor(width / 30)), 2);
+  const captionLines = wrapText(speech, Math.max(20, Math.floor(width / 26)), 3);
+  const accent = /^#[0-9a-fA-F]{6}$/.test(project.character?.accent || '')
+    ? project.character.accent
+    : '#D8FF5F';
+  const titleSize = Math.round(width * 0.055);
+  const captionSize = Math.round(width * 0.035);
+  const captionWeight = settings.captionStyle === 'clean' ? 500 : 700;
+  const captionStrokeWidth = settings.captionStyle === 'clean' ? 0 : Math.round(captionSize * 0.14);
+  const titleY = Math.round(height * 0.19);
+  const captionY = Math.round(height * 0.79) - (captionLines.length - 1) * Math.round(captionSize * 1.25);
+  const titleSvg = headlineLines.map((line, lineIndex) =>
+    `<text x="50%" y="${titleY + lineIndex * titleSize * 1.08}" text-anchor="middle" font-size="${titleSize}" font-weight="800" fill="#ffffff" stroke="#111318" stroke-width="${Math.round(titleSize * 0.12)}" paint-order="stroke">${escapeXml(line)}</text>`
+  ).join('');
+  const captionSvg = captionLines.map((line, lineIndex) =>
+    `<text x="50%" y="${captionY + lineIndex * captionSize * 1.25}" text-anchor="middle" font-size="${captionSize}" font-weight="${captionWeight}" fill="#ffffff" stroke="#111318" stroke-width="${captionStrokeWidth}" paint-order="stroke">${escapeXml(line)}</text>`
+  ).join('');
+  const footerY = Math.round(height * 0.965);
+  const captionBox = captionLines.length
+    ? `<rect x="${Math.round(width * 0.07)}" y="${captionY - captionSize * 0.95}" width="${Math.round(width * 0.86)}" height="${Math.round(captionLines.length * captionSize * 1.55)}" rx="${Math.round(width * 0.02)}" fill="#08090b" fill-opacity="${settings.captionStyle === 'clean' ? '0.38' : '0.62'}"/>`
+    : '';
+  const svg = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect x="${Math.round(width * 0.07)}" y="${Math.round(height * 0.11)}" width="${Math.round(width * 0.86)}" height="${Math.round(height * 0.11)}" rx="${Math.round(width * 0.02)}" fill="#08090b" fill-opacity="0.42"/><rect x="${Math.round(width * 0.07)}" y="${Math.round(height * 0.11)}" width="${Math.max(6, Math.round(width * 0.009))}" height="${Math.round(height * 0.11)}" rx="3" fill="${accent}"/>${titleSvg}${captionBox}${captionSvg}<text x="50%" y="${footerY}" text-anchor="middle" font-size="${Math.round(width * 0.018)}" letter-spacing="3" fill="#ffffff" fill-opacity="0.72">4VISION · ${String(index + 1).padStart(2, '0')} / ${String(totalScenes).padStart(2, '0')}</text></svg>`
+  );
+  const file = path.join(workDir, `overlay-${index}.png`);
+  await sharp({ create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: svg }])
+    .png()
+    .toFile(file);
+  return file;
+}
+
+function colorGradeFilter(grade) {
+  switch (grade) {
+    case 'warm':
+      return 'eq=brightness=-0.035:saturation=0.94,colorbalance=rs=0.025:bs=-0.025';
+    case 'teal':
+      return 'eq=brightness=-0.04:saturation=0.96,colorbalance=rs=-0.02:bs=0.035';
+    case 'noir':
+      return 'hue=s=0,eq=brightness=-0.08:contrast=1.08';
+    case 'vivid':
+      return 'eq=brightness=-0.035:saturation=1.18';
+    case 'none':
+    default:
+      return 'null';
+  }
 }
 
 export async function renderVideo(project, options = {}) {
@@ -173,6 +313,21 @@ export async function renderVideo(project, options = {}) {
   const scenes = project.script?.scenes || [];
   if (!scenes.length) throw new Error('No storyboard scenes to render');
   if (!project.character?.name) throw new Error('Choose a character before rendering');
+  if (!process.env.KLING_API_KEY) {
+    throw new Error('Real AI video rendering is unavailable: KLING_API_KEY is not configured on the server. No still-image video was created.');
+  }
+  const characterImagePath = await resolveCharacterPath(project);
+  if (!characterImagePath) {
+    throw new Error('The selected character has no readable portrait. Upload or reselect a character image before rendering.');
+  }
+  const dialogueScenes = scenes.filter((scene) => String(scene.dialogue || '').trim());
+  const lipsyncEnabled = process.env.ELEVENLABS_LIPSYNC_ENABLED === 'true';
+  if (dialogueScenes.length && !lipsyncEnabled) {
+    throw new Error('Character dialogue requires lip-sync. Enable ELEVENLABS_LIPSYNC_ENABLED after configuring ElevenLabs.');
+  }
+  if (dialogueScenes.length && !process.env.ELEVENLABS_API_KEY) {
+    throw new Error('Character dialogue requires ELEVENLABS_API_KEY for speech and lip-sync.');
+  }
 
   const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
   const report = (progress, message) => onProgress(clamp(Math.round(progress), 0, 100), message);
@@ -192,9 +347,14 @@ export async function renderVideo(project, options = {}) {
     const voiceClips = [];
     for (let i = 0; i < scenes.length; i += 1) {
       let clip = null;
-      if (useVoice && scenes[i].vo?.trim()) {
+      const dialogue = String(scenes[i].dialogue || '').trim();
+      const speechText = dialogue || String(scenes[i].vo || '').trim();
+      const sceneVoice = dialogue
+        ? VOICES.find((item) => item.id === scenes[i].dialogueVoiceId) || voice
+        : voice;
+      if (speechText && (dialogue || useVoice)) {
         try {
-          clip = await synthesizeVoice(scenes[i].vo, voice, i, workDir);
+          clip = await synthesizeVoice(speechText, sceneVoice, i, workDir, project.id);
         } catch (error) {
           throw new Error(`Voiceover could not be generated for scene ${i + 1}: ${error.message}`);
         }
@@ -207,8 +367,11 @@ export async function renderVideo(project, options = {}) {
       const base = Number(scene.duration) || 5;
       const voiceDur = voiceClips[i]?.duration || 0;
       const rawSeconds = voiceDur > 0 ? Math.max(base * 0.82, lead + voiceDur + tail) : base;
-      const frames = Math.max(Math.round(FPS * 2.4), Math.round(rawSeconds * FPS));
-      return { seconds: frames / FPS, frames };
+      const seconds = Math.max(3, Math.ceil(rawSeconds));
+      if (seconds > 20) {
+        throw new Error(`Scene ${i + 1} needs ${seconds} seconds for its audio, but Kling 4.0 Flash supports at most 20 seconds per scene. Shorten the line and retry.`);
+      }
+      return { seconds };
     });
 
     const transitions = scenes.map((scene, i) => (i === 0 ? null : transitionFor(scene, settings.pacing)));
@@ -224,58 +387,161 @@ export async function renderVideo(project, options = {}) {
     const totalDuration = Math.round(outputLength * 1000) / 1000;
     report(24, 'Scoring the soundtrack');
     let musicPath = null;
-    try {
-      if (settings.music !== 'none' && settings.musicVolume > 0) {
-        musicPath = path.join(workDir, 'music.wav');
-        await synthesizeMusic({
-          duration: totalDuration + 0.35,
-          mood: settings.music,
-          outputPath: musicPath,
-          seed: hashString(`${project.id}${settings.music}`) % 997,
-        });
-      }
-    } catch (error) {
-      console.warn('[render] music synthesis failed, continuing without score:', error.message);
-      musicPath = null;
+    if (settings.music !== 'none' && settings.musicVolume > 0) {
+      musicPath = path.join(workDir, 'music.wav');
+      await synthesizeMusic({
+        duration: totalDuration + 0.35,
+        mood: settings.music,
+        outputPath: musicPath,
+        seed: hashString(`${project.id}${settings.music}`) % 997,
+      });
     }
 
-    report(30, 'Composing scene frames');
+    report(30, 'Preparing character reference frames');
     const frameFiles = [];
     for (let i = 0; i < scenes.length; i += 1) {
-      const buffer = await generateFrame(project, scenes[i], i, {
+      const buffer = await sharp(characterImagePath)
+        .rotate()
+        .resize(width, height, { fit: 'contain', background: '#17191d' })
+        .flatten({ background: '#17191d' })
+        .jpeg({ quality: 92 })
+        .toBuffer();
+      const file = path.join(workDir, `frame-${i}.jpg`);
+      await fs.writeFile(file, buffer);
+      frameFiles.push(file);
+      report(30 + (18 * (i + 1)) / scenes.length, `Preparing character references · ${i + 1}/${scenes.length}`);
+    }
+
+    report(50, 'Generating real AI video scenes');
+    const mediaDir = projectFile(project.id, 'generated-media');
+    await fs.mkdir(mediaDir, { recursive: true });
+    const clipFiles = [];
+    const sceneAssets = [];
+    for (let i = 0; i < scenes.length; i += 1) {
+      const clipFile = path.join(workDir, `clip-${i}.mp4`);
+      const scenePrefix = `scene-${String(i + 1).padStart(2, '0')}-${width}x${height}-`;
+      const frameHash = await fileSignature(frameFiles[i]);
+      const audioHash = scenes[i].dialogue?.trim() && voiceClips[i]?.wav
+        ? await fileSignature(voiceClips[i].wav)
+        : '';
+      const signature = mediaSignature({
+        model: 'kling-4.0-flash',
+        scene: scenes[i],
+        frameHash,
+        audioHash,
         aspect,
         width,
         height,
+        duration: planned[i].seconds,
         captions: settings.captions,
         captionStyle: settings.captionStyle,
-        grade: settings.colorGrade,
-        totalScenes: scenes.length,
+        colorGrade: settings.colorGrade,
+        motionStyle: settings.motion,
+        lipSync: Boolean(scenes[i].dialogue?.trim() && lipsyncEnabled),
       });
-      const file = path.join(workDir, `frame-${i}.png`);
-      await fs.writeFile(file, buffer);
-      frameFiles.push(file);
-      report(30 + (18 * (i + 1)) / scenes.length, `Composing scene frames · ${i + 1}/${scenes.length}`);
-    }
-
-    report(50, 'Animating cinematic motion');
-    const clipFiles = [];
-    for (let i = 0; i < scenes.length; i += 1) {
-      const { frames } = planned[i];
-      const motion = motionExpression(scenes[i].motion || 'in', frames, settings);
-      const filter = `zoompan=z='${motion.z}':x='${motion.x}':y='${motion.y}':d=${frames}:s=${width}x${height}:fps=${FPS},format=yuv420p`;
-      const clipFile = path.join(workDir, `clip-${i}.mp4`);
-      await run('ffmpeg', [
-        '-y', '-hide_banner', '-loglevel', 'error',
-        '-i', frameFiles[i],
-        '-vf', filter,
-        '-frames:v', String(frames),
-        ...videoEncoder(resolution, true),
-        '-r', String(FPS),
-        '-an',
-        clipFile,
-      ], { timeout: resolution === '4K' ? 420000 : 180000 });
+      const cachedClip = path.join(mediaDir, `${scenePrefix}${signature}.mp4`);
+      const taskFile = `${cachedClip}.task.json`;
+      let existingTaskId = null;
+      try {
+        const taskState = JSON.parse(await fs.readFile(taskFile, 'utf8'));
+        if (typeof taskState.taskId === 'string' && taskState.taskId.trim()) {
+          existingTaskId = taskState.taskId;
+        } else {
+          console.warn(`[render] ignoring invalid Kling task record ${path.basename(taskFile)}`);
+          await fs.rm(taskFile, { force: true });
+        }
+      } catch (error) {
+        if (error.code === 'ENOENT') {
+          existingTaskId = null;
+        } else if (error instanceof SyntaxError) {
+          console.warn(`[render] ignoring malformed Kling task record ${path.basename(taskFile)}`);
+          await fs.rm(taskFile, { force: true });
+        } else {
+          throw error;
+        }
+      }
+      let lipSynced = false;
+      try {
+        await fs.access(cachedClip);
+        const cachedDuration = await probeDuration(cachedClip);
+        if (!(await probeHasStream(cachedClip, 'v:0')) || cachedDuration < planned[i].seconds - 0.1) {
+          console.warn(`[render] ignoring invalid cached scene asset ${path.basename(cachedClip)}`);
+          await fs.rm(cachedClip, { force: true });
+        }
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+      try {
+        await fs.access(cachedClip);
+        await fs.copyFile(cachedClip, clipFile);
+        await fs.rm(taskFile, { force: true });
+        lipSynced = Boolean(scenes[i].dialogue?.trim() && lipsyncEnabled);
+        report(50 + (30 * (i + 1)) / scenes.length, `Using saved AI scene · ${i + 1}/${scenes.length}`);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        const providerClip = path.join(workDir, `clip-${i}-provider.mp4`);
+        await generateKlingScene({
+          framePath: frameFiles[i],
+          scene: scenes[i],
+          project,
+          duration: planned[i].seconds,
+          aspect,
+          motionStyle: settings.motion,
+          outputPath: providerClip,
+          existingTaskId,
+          onTaskCreated: (taskId) => fs.writeFile(
+            taskFile,
+            JSON.stringify({ taskId, createdAt: new Date().toISOString() }),
+            { mode: 0o600 }
+          ),
+          onTaskFailed: () => fs.rm(taskFile, { force: true }),
+          onStatus: (message) => report(50 + (30 * i) / scenes.length, `Scene ${i + 1}/${scenes.length}: ${message}`),
+        });
+        const normalized = path.join(workDir, `clip-${i}-normalized.mp4`);
+        await run('ffmpeg', [
+          '-y', '-hide_banner', '-loglevel', 'error', '-i', providerClip,
+          '-vf', `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},fps=${FPS},${colorGradeFilter(settings.colorGrade)},format=yuv420p`,
+          '-t', String(planned[i].seconds), ...videoEncoder(resolution, true), '-an', normalized,
+        ], { timeout: resolution === '4K' ? 420000 : 240000 });
+        await fs.rename(normalized, clipFile);
+        if (scenes[i].dialogue?.trim() && lipsyncEnabled) {
+          const lipsynced = path.join(workDir, `clip-${i}-lipsynced.mp4`);
+          await generateElevenLabsLipsync({
+            videoPath: clipFile,
+            audioPath: voiceClips[i].wav,
+            outputPath: lipsynced,
+            onStatus: (message) => report(80 + (2 * i) / scenes.length, `Scene ${i + 1}/${scenes.length}: ${message}`),
+          });
+          await fs.rename(lipsynced, clipFile);
+          lipSynced = true;
+        }
+        const overlayFile = await createTextOverlay(project, scenes[i], i, scenes.length, settings, width, height, workDir);
+        const overlaid = path.join(workDir, `clip-${i}-overlaid.mp4`);
+        await run('ffmpeg', [
+          '-y', '-hide_banner', '-loglevel', 'error',
+          '-i', clipFile, '-i', overlayFile,
+          '-filter_complex', '[0:v][1:v]overlay=0:0:format=auto,format=yuv420p[v]',
+          '-map', '[v]', '-t', String(planned[i].seconds),
+          ...videoEncoder(resolution, true), '-an', overlaid,
+        ], { timeout: resolution === '4K' ? 420000 : 240000 });
+        await fs.rename(overlaid, clipFile);
+        const generatedDuration = await probeDuration(clipFile);
+        if (!(await probeHasStream(clipFile, 'v:0')) || generatedDuration < planned[i].seconds - 0.1) {
+          throw new Error(`Scene ${i + 1} did not produce a readable ${planned[i].seconds}-second video clip.`);
+        }
+        await fs.copyFile(clipFile, cachedClip);
+        await fs.rm(taskFile, { force: true });
+        await clearOlderCachedAssets(mediaDir, scenePrefix, cachedClip);
+      }
       clipFiles.push(clipFile);
-      report(50 + (30 * (i + 1)) / scenes.length, `Animating scenes · ${i + 1}/${scenes.length}`);
+      sceneAssets.push({
+        sceneId: scenes[i].id,
+        url: projectUrl(project.id, 'generated-media', path.basename(cachedClip)),
+        duration: planned[i].seconds,
+        provider: 'kling-4.0-flash',
+        lipSynced,
+      });
+      report(50 + (30 * (i + 1)) / scenes.length, `AI video scene ready · ${i + 1}/${scenes.length}`);
     }
 
     report(82, 'Editing transitions together');
@@ -321,9 +587,9 @@ export async function renderVideo(project, options = {}) {
       if (musicPath) {
         const musicIdx = voiceInputs.length;
         parts.push(`[${musicIdx}:a]volume=${settings.musicVolume.toFixed(3)}[score]`);
-        parts.push(`[narr][score]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95,afade=t=out:st=${fadeStart}:d=0.9[aout]`);
+        parts.push(`[narr][score]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95,afade=t=out:st=${fadeStart}:d=0.9,apad=whole_dur=${totalDuration.toFixed(3)}[aout]`);
       } else {
-        parts.push(`[narr]alimiter=limit=0.95,afade=t=out:st=${fadeStart}:d=0.9[aout]`);
+        parts.push(`[narr]alimiter=limit=0.95,afade=t=out:st=${fadeStart}:d=0.9,apad=whole_dur=${totalDuration.toFixed(3)}[aout]`);
       }
       args.push('-filter_complex', parts.join(';'), '-map', '[aout]', '-t', totalDuration.toFixed(3), '-ar', '44100', '-ac', '2', mixPath);
       await run('ffmpeg', args, { timeout: 120000 });
@@ -365,6 +631,13 @@ export async function renderVideo(project, options = {}) {
       aspect,
       resolution,
       settings,
+      sceneAssets,
+      audioAssets: voiceClips.flatMap((clip, index) => clip?.url ? [{
+        sceneId: scenes[index].id,
+        url: clip.url,
+        duration: Math.round(clip.duration * 100) / 100,
+        voiceId: clip.voiceId,
+      }] : []),
       sceneTimings: scenes.map((scene, i) => ({
         sceneId: scene.id,
         start: Math.round(starts[i] * 100) / 100,
@@ -515,5 +788,17 @@ export async function environmentStatus() {
     checkTool('ffprobe', ['-version']),
     checkTool('say', ['-v', '?']),
   ]);
-  return { ffmpeg, ffprobe, tts: say };
+  const elevenLabs = Boolean(
+    process.env.ELEVENLABS_API_KEY
+    && (process.env.ELEVENLABS_VOICE_ID || process.env.ELEVENLABS_VOICE_MAP)
+  );
+  return {
+    ffmpeg,
+    ffprobe,
+    tts: elevenLabs || (say && process.env.NODE_ENV !== 'production'),
+    aiVideo: Boolean(process.env.KLING_API_KEY),
+    elevenLabs,
+    voiceMap: Boolean(process.env.ELEVENLABS_VOICE_MAP),
+    lipsync: elevenLabs && process.env.ELEVENLABS_LIPSYNC_ENABLED === 'true',
+  };
 }

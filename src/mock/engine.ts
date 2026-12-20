@@ -38,7 +38,7 @@ export interface DescribedReference extends Reference {
   forcedTheme: string | null;
 }
 
-export function describeReference(url = '', forcedTheme?: string): DescribedReference {
+export function describeReference(url = '', forcedTheme?: string, context = ''): DescribedReference {
   const normalized = url.trim();
   const platform = detectPlatform(normalized);
   const sample = SAMPLES.find((item) => {
@@ -69,6 +69,7 @@ export function describeReference(url = '', forcedTheme?: string): DescribedRefe
     platformLabel: PLATFORMS[platform]?.label || 'Web',
     creator,
     title: sample?.label || creator,
+    context: context.trim() || undefined,
     sampleId: sample?.id || null,
     forcedTheme: forcedTheme || sample?.theme || null,
     meta: sample?.meta || `${PLATFORMS[platform]?.label || 'Social'} public profile`,
@@ -80,7 +81,7 @@ export function pickTheme(reference: Partial<Reference> & { forcedTheme?: string
   const forced = reference.forcedTheme || undefined;
   if (forced && THEMES[forced]) return forced;
 
-  const text = `${reference.url || ''} ${reference.title || ''} ${reference.creator || ''}`.toLowerCase();
+  const text = `${reference.url || ''} ${reference.title || ''} ${reference.creator || ''} ${reference.context || ''}`.toLowerCase();
   const tokens = text.split(/[^a-z]+/).filter(Boolean);
   for (const token of tokens) {
     if (THEME_ALIASES[token]) return THEME_ALIASES[token];

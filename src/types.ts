@@ -89,6 +89,7 @@ export interface Reference {
   platformLabel?: string;
   creator: string;
   title?: string;
+  context?: string;
   sampleId?: string | null;
   meta?: string;
   analyzedAt?: string;

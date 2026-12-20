@@ -18,7 +18,7 @@ export function detectPlatform(url = '') {
   return 'other';
 }
 
-export function describeReference(url = '', forcedTheme) {
+export function describeReference(url = '', forcedTheme, context = '') {
   const normalized = url.trim();
   const platform = detectPlatform(normalized);
   const sample = SAMPLES.find((item) => {
@@ -49,6 +49,7 @@ export function describeReference(url = '', forcedTheme) {
     platformLabel: PLATFORMS[platform]?.label || 'Web',
     creator,
     title: sample?.label || creator,
+    context: String(context || '').trim() || undefined,
     sampleId: sample?.id || null,
     forcedTheme: forcedTheme || sample?.theme || null,
     meta: sample?.meta || `${PLATFORMS[platform]?.label || 'Social'} public profile`,
@@ -59,7 +60,7 @@ export function pickTheme(reference = {}) {
   const forced = reference.forcedTheme || reference.theme;
   if (forced && THEMES[forced]) return forced;
 
-  const text = `${reference.url || ''} ${reference.title || ''} ${reference.creator || ''}`.toLowerCase();
+  const text = `${reference.url || ''} ${reference.title || ''} ${reference.creator || ''} ${reference.context || ''}`.toLowerCase();
   const tokens = text.split(/[^a-z]+/).filter(Boolean);
   for (const token of tokens) {
     if (THEME_ALIASES[token]) return THEME_ALIASES[token];
@@ -71,11 +72,16 @@ export function pickTheme(reference = {}) {
 export function generateDNA(reference = {}) {
   const key = pickTheme(reference);
   const theme = deepClone(THEMES[key]);
+  const hasTikTokContext = reference.platform === 'tiktok' && Boolean(reference.context);
   return {
     theme: key,
-    niche: theme.niche,
-    subNiche: theme.subNiche,
-    summary: theme.summary,
+    niche: hasTikTokContext ? 'TikTok content described by the creator' : theme.niche,
+    subNiche: hasTikTokContext
+      ? 'Provisional analysis based only on the creator-provided description; the original video was not accessed.'
+      : theme.subNiche,
+    summary: hasTikTokContext
+      ? `This provisional report uses only the creator-provided description: ${reference.context.slice(0, 400)}`
+      : theme.summary,
     audience: theme.audience,
     score: theme.score,
     metrics: theme.metrics,

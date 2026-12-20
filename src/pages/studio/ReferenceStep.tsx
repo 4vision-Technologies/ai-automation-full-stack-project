@@ -25,7 +25,7 @@ export default function ReferenceStep({ project, onProject, goTo }: StepProps) {
           <p className="step-sub">
             {hasDna
               ? 'Your DNA report is saved. Re-analyzing the reference rebuilds the strategy from scratch and resets later steps.'
-              : 'Paste a public channel or video to build an original content strategy. TikTok links may expose limited details about the video itself.'}
+              : 'Paste a public channel or video to build an original content strategy. For TikTok, add a caption or short description because the video itself is not read by this app.'}
           </p>
         </div>
         <div className="step-aside-note">

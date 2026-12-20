@@ -612,7 +612,7 @@ export const mockApi = {
     return { ok: true };
   },
 
-  async analyzeProject(id: string, url: string): Promise<{ project: Project }> {
+  async analyzeProject(id: string, url: string, context = ''): Promise<{ project: Project }> {
     const project = mustProject(id);
     const cleanUrl = String(url || project.reference?.url || '').trim();
     if (!cleanUrl) throw new Error('Paste a channel or video URL to analyze');
@@ -620,8 +620,11 @@ export const mockApi = {
       throw new Error('Enter a valid public channel or video URL');
     }
     const normalizedUrl = /^https?:\/\//i.test(cleanUrl) ? cleanUrl : `https://${cleanUrl}`;
+    const reference = describeReference(normalizedUrl, undefined, context);
+    if (reference.platform === 'tiktok' && !reference.sampleId) {
+      throw new Error('Description-based TikTok analysis needs the Live AI engine. The preview engine cannot analyze it accurately.');
+    }
     await wait(contentDnaEngine.meta.latencyMs + trendDiscoveryEngine.meta.latencyMs);
-    const reference = describeReference(normalizedUrl);
     const dna = contentDnaEngine.run(reference);
     const ideas = trendDiscoveryEngine.run(dna);
     project.reference = reference;

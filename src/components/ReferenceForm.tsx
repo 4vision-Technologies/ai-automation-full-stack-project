@@ -17,10 +17,10 @@ import { useApp } from '../context';
 import type { Project, Sample } from '../types';
 
 const ANALYSIS_STEPS = [
-  'Reading the profile and recent posts',
-  'Extracting hooks and opening patterns',
+  'Preparing the available reference details',
+  'Analyzing the supplied context and topic',
   'Mapping storytelling structure and pacing',
-  'Scoring the drivers behind virality',
+  'Finding original content opportunities',
   'Writing your Content DNA report',
 ];
 
@@ -40,6 +40,21 @@ const PLATFORM_TABS = [
   { id: 'facebook', label: 'Facebook', icon: Facebook },
 ];
 
+function canonicalUrl(value: string) {
+  try {
+    const parsed = new URL(value.includes('://') ? value : `https://${value}`);
+    return `${parsed.hostname.toLowerCase().replace(/^www\./, '')}${parsed.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return value.trim().toLowerCase().replace(/\/+$/, '');
+  }
+}
+
+function requiresTikTokContext(url: string, samples: Sample[]) {
+  if (detectPlatform(url) !== 'tiktok') return false;
+  const normalized = canonicalUrl(url);
+  return !samples.some((sample) => canonicalUrl(sample.url) === normalized);
+}
+
 interface Props {
   mode: 'new' | 'existing';
   existing?: Project;
@@ -51,6 +66,7 @@ interface Props {
 export default function ReferenceForm({ mode, existing, initialUrl = '', autoRun = false, onAnalyzed }: Props) {
   const { config, toast } = useApp();
   const [url, setUrl] = useState(initialUrl || existing?.reference?.url || '');
+  const [context, setContext] = useState(existing?.reference?.context || '');
   const [analyzing, setAnalyzing] = useState(false);
   const [phase, setPhase] = useState(0);
   const [finishedApi, setFinishedApi] = useState(false);
@@ -80,6 +96,7 @@ export default function ReferenceForm({ mode, existing, initialUrl = '', autoRun
 
   const platform = detectPlatform(url);
   const samples: Sample[] = config?.samples || [];
+  const needsTikTokContext = requiresTikTokContext(url, samples);
   const hasDownstream = Boolean(existing?.dna);
 
   async function runAnalysis(rawUrl: string) {
@@ -90,6 +107,10 @@ export default function ReferenceForm({ mode, existing, initialUrl = '', autoRun
     }
     if (!/^https?:\/\//i.test(value) && !/^[\w.-]+\.[a-z]{2,}\//i.test(value)) {
       setError('That does not look like a valid link. Try a full YouTube, TikTok, Instagram or Facebook URL.');
+      return;
+    }
+    if (requiresTikTokContext(value, samples) && context.trim().length < 20) {
+      setError('TikTok does not provide this app with the video content. Add its caption or a short description of what happens (at least 20 characters).');
       return;
     }
     setError(null);
@@ -111,7 +132,7 @@ export default function ReferenceForm({ mode, existing, initialUrl = '', autoRun
         if (!existing) throw new Error('Project not found');
         target = existing;
       }
-      const { project } = await api.analyzeProject(target.id, value);
+      const { project } = await api.analyzeProject(target.id, value, context.trim());
       setFinishedApi(true);
       setPhase(ANALYSIS_STEPS.length - 1);
       const remaining = 2900 - (Date.now() - started);
@@ -178,7 +199,7 @@ export default function ReferenceForm({ mode, existing, initialUrl = '', autoRun
           <label htmlFor="reference-url" className="field-label">
             Public channel or video URL
           </label>
-          <span className="mini-note">Public content only · No login required</span>
+          <span className="mini-note">Public links only · Some platforms need extra context</span>
         </div>
         <div className="url-row">
           <div className="url-input-wrap">
@@ -191,7 +212,10 @@ export default function ReferenceForm({ mode, existing, initialUrl = '', autoRun
               autoComplete="off"
               placeholder="Paste a YouTube, TikTok, Instagram or Facebook link…"
               value={url}
-              onChange={(event) => setUrl(event.target.value)}
+              onChange={(event) => {
+                if (canonicalUrl(event.target.value) !== canonicalUrl(url)) setContext('');
+                setUrl(event.target.value);
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') runAnalysis(url);
               }}
@@ -202,6 +226,24 @@ export default function ReferenceForm({ mode, existing, initialUrl = '', autoRun
             <ArrowRight size={18} />
           </button>
         </div>
+
+        {needsTikTokContext && (
+          <label className="field tiktok-context-field">
+            <span className="field-label">TikTok caption or short description</span>
+            <textarea
+              className="textarea"
+              rows={3}
+              maxLength={2000}
+              aria-required="true"
+              value={context}
+              onChange={(event) => setContext(event.target.value)}
+              placeholder="Paste the caption or describe what happens in the video in 1–2 sentences…"
+            />
+            <span className="mini-note">
+              The app cannot watch this TikTok. Analysis will use only the context you provide, not the original video.
+            </span>
+          </label>
+        )}
 
         <div className="platform-row">
           <span className="platform-row-label">Works with</span>
@@ -254,6 +296,7 @@ export default function ReferenceForm({ mode, existing, initialUrl = '', autoRun
                   className="sample-card"
                   onClick={() => {
                     setUrl(sample.url);
+                    setContext('');
                     runAnalysis(sample.url);
                   }}
                 >

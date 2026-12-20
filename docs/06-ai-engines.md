@@ -117,7 +117,7 @@ interface VideoProvider {
 | Platform | Allowed methods | Notes |
 |---|---|---|
 | YouTube | oEmbed endpoint, public page metadata via YouTube Data API v3 (when API key configured) for channel/video title, description, tags, stats; user-pasted public URL | **No** video/audio download, no transcript scraping of third-party content |
-| TikTok | oEmbed endpoint (`/oembed`), permitted public page OpenGraph metadata | Many profiles return limited data → `confidence=low` path |
+| TikTok | Official oEmbed resolves a public video ID; when clip content is unavailable, the app requires a user-pasted caption or short description and analyzes that text only | No automatic TikTok audio, video or transcript ingestion; never claim the clip was watched |
 | Instagram / Facebook | Meta oEmbed (where app review permits) / public page OpenGraph metadata | Graph API requires app review + user token; degrade gracefully |
 | Other | Public page metadata only; never fetch private/intranet hosts (SSRF allowlist) | Show `REFERENCE_NOT_PERMITTED` if platform blocks metadata |
 

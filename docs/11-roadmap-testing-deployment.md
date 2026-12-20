@@ -66,7 +66,7 @@ gantt
 | Included in MVP | Explicitly deferred (v1.1+) |
 |---|---|
 | Email/password + Google OAuth, single personal workspace + invites (API ready, UI minimal) | Teams UI, Apple OAuth, magic link, MFA, SSO, API keys |
-| Reference analysis via permitted metadata (YouTube full, TikTok/IG best-effort with confidence) | Meta Graph API app review, official trend APIs |
+| Reference analysis via permitted metadata; TikTok links require user-provided context when clip details are unavailable | Meta Graph API app review, official trend APIs |
 | Engines 01, 02, 04 with Claude primary + OpenAI fallback; cache + originality + moderation | Third LLM candidate routing, batch APIs for user flows |
 | Character upload + multi-angle reference pack + identity lock + keyframe generation (OpenAI primary, fallback Flux/Imagen) | Turnaround generation, LoRA character models, premium image tier UI (API flag only) |
 | Script/storyboard versions, editing, approval gate, scene regenerate | Script collaboration/comments, restore UI (endpoint exists) |

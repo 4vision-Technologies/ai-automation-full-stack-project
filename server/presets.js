@@ -727,6 +727,7 @@ export const THEME_ALIASES = {
   money: 'finance', finance: 'finance', invest: 'finance', wealth: 'finance', business: 'finance', crypto: 'finance', budget: 'finance',
   food: 'food', cooking: 'food', recipe: 'food', kitchen: 'food', eat: 'food', chef: 'food', fitness: 'food', health: 'food', nutrition: 'food',
   creative: 'creative', design: 'creative', art: 'creative', film: 'creative', writing: 'creative', creator: 'creative', photography: 'creative', psychology: 'creative', productivity: 'creative',
+  comedy: 'creative', funny: 'creative', humour: 'creative', humor: 'creative', meme: 'creative', animation: 'creative', cartoon: 'creative', joke: 'creative', skit: 'creative',
 };
 
 export const EXPORT_PRESETS = [

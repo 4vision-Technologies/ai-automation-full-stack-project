@@ -62,10 +62,10 @@ const liveApi = {
       body: JSON.stringify({ url, title }),
     }),
   deleteProject: (id: string) => request<{ ok: boolean }>(`/api/projects/${id}`, { method: 'DELETE' }),
-  analyzeProject: (id: string, url: string) =>
+  analyzeProject: (id: string, url: string, context = '') =>
     request<{ project: Project }>(`/api/projects/${id}/analyze`, {
       method: 'POST',
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ url, context }),
     }),
   selectIdea: (id: string, payload: { ideaId?: string; customTopic?: string }) =>
     request<{ project: Project }>(`/api/projects/${id}/ideas/select`, {

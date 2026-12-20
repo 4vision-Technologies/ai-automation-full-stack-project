@@ -286,8 +286,21 @@ app.post('/api/projects/:id/analyze', async (req, res) => {
     throw httpError(400, 'Enter a valid public channel or video URL');
   }
   const normalizedUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-  const reference = describeReference(normalizedUrl);
+  const rawContext = req.body?.context;
+  if (rawContext !== undefined && typeof rawContext !== 'string') {
+    throw httpError(400, 'TikTok description must be plain text');
+  }
+  const context = rawContext?.trim() || '';
+  if (context.length > 2000) throw httpError(400, 'Keep the TikTok description under 2,000 characters');
+  const reference = describeReference(normalizedUrl, undefined, context);
+  const needsTikTokContext = reference.platform === 'tiktok' && !reference.sampleId;
+  if (needsTikTokContext && context.length < 20) {
+    throw httpError(400, 'TikTok content is not available to this app. Add its caption or a short description before analysis.');
+  }
   const llm = llmStatus();
+  if (needsTikTokContext && !llm.configured) {
+    throw httpError(503, 'Description-based TikTok analysis requires the Live AI engine. No generic report was created.');
+  }
   let dna = generateDNA(reference);
   let dnaEngine = 'demo';
   if (llm.configured) {
@@ -295,6 +308,10 @@ app.post('/api/projects/:id/analyze', async (req, res) => {
       dna = await enhanceDNA(reference, dna);
       dnaEngine = 'ai';
     } catch (error) {
+      if (needsTikTokContext) {
+        console.warn('[analyze] TikTok description analysis failed:', error.message);
+        throw httpError(502, 'The TikTok description could not be analyzed. No generic report was created; please try again.');
+      }
       console.warn('[analyze] LLM DNA enhancement failed, using local engine:', error.message);
     }
   }
@@ -305,6 +322,10 @@ app.post('/api/projects/:id/analyze', async (req, res) => {
       ideas = await enhanceIdeas(dna, ideas);
       ideasEngine = 'ai';
     } catch (error) {
+      if (needsTikTokContext) {
+        console.warn('[analyze] TikTok idea generation failed:', error.message);
+        throw httpError(502, 'Ideas could not be generated from the TikTok description. No generic ideas were substituted; please try again.');
+      }
       console.warn('[analyze] LLM idea generation failed, using local engine:', error.message);
     }
   }

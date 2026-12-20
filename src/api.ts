@@ -33,7 +33,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   try {
     response = await fetch(path, { ...options, headers });
   } catch {
-    throw new Error('Cannot reach the 4Vision Technologies API. Is the server running on port 8787?');
+    throw new Error('The studio service could not be reached. Your project is saved; check your connection and try again.');
   }
   const text = await response.text();
   let payload: unknown = null;
@@ -43,10 +43,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     payload = null;
   }
   if (!response.ok) {
-    const message =
-      payload && typeof payload === 'object' && 'error' in payload
+    const message = response.status >= 500
+      ? 'The studio could not complete this request. Your project is saved; please try again in a moment.'
+      : payload && typeof payload === 'object' && 'error' in payload
         ? String((payload as { error: string }).error)
-        : `Request failed (${response.status})`;
+        : 'The request could not be completed. Please check the information and try again.';
     throw new Error(message);
   }
   return payload as T;
@@ -117,6 +118,16 @@ const liveApi = {
 };
 
 export const api = (IS_MOCK ? mockApi : liveApi) as typeof liveApi;
+
+export async function mergeFlowClips(id: string, clips: File[]): Promise<{ project: Project }> {
+  if (IS_MOCK) throw new Error('Switch the studio to Live API mode to merge Flow MP4 clips.');
+  const form = new FormData();
+  clips.forEach((clip) => form.append('clips', clip));
+  return request<{ project: Project }>(`/api/projects/${id}/flow-clips/merge`, {
+    method: 'POST',
+    body: form,
+  });
+}
 
 export interface FrameOptions {
   aspect?: string;

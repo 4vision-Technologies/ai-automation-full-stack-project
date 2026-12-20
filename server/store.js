@@ -105,6 +105,7 @@ export async function createProject({ url = '', title = '' } = {}) {
       width: 0,
       height: 0,
     },
+    flowMerge: null,
     exports: [],
     meta: { engines: {} },
   };

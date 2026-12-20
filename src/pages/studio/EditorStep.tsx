@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   Captions,
   Check,
   Clock3,
@@ -17,9 +19,11 @@ import {
   RotateCcw,
   Sparkles,
   Type,
+  Upload,
   Wand2,
+  X,
 } from 'lucide-react';
-import { api, formatTime, frameUrl, pollJob } from '../../api';
+import { api, formatBytes, formatTime, frameUrl, IS_MOCK, mergeFlowClips, pollJob } from '../../api';
 import MockPlayer from '../../components/MockPlayer';
 import { useApp } from '../../context';
 import type { EditSettings } from '../../types';
@@ -108,7 +112,11 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
   const [progress, setProgress] = useState(0);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [flowFiles, setFlowFiles] = useState<File[]>([]);
+  const [flowMerging, setFlowMerging] = useState(false);
+  const [flowMergeError, setFlowMergeError] = useState('');
   const cancelledRef = useRef(false);
+  const flowFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     return () => {
@@ -127,7 +135,7 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
   };
 
   const runRender = async () => {
-    if (rendering) return;
+    if (rendering || flowMerging) return;
     setError('');
     setRendering(true);
     setProgress(0);
@@ -160,6 +168,34 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
 
   const resetSettings = () => {
     setSettings({ ...fallbackSettings });
+  };
+
+  const moveFlowClip = (index: number, offset: number) => {
+    setFlowFiles((current) => {
+      const target = index + offset;
+      if (target < 0 || target >= current.length) return current;
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
+  const runFlowMerge = async () => {
+    if (rendering || flowMerging || !flowFiles.length || IS_MOCK) return;
+    setFlowMerging(true);
+    setFlowMergeError('');
+    try {
+      const { project: fresh } = await mergeFlowClips(project.id, flowFiles);
+      onProject(fresh);
+      setFlowFiles([]);
+      toast('Flow clips joined into a vertical MP4. Preview and download it below.', 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'The Flow clips could not be merged.';
+      setFlowMergeError(msg);
+      toast(msg, 'error');
+    } finally {
+      setFlowMerging(false);
+    }
   };
 
   return (
@@ -251,9 +287,9 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
                     single pass.
                   </p>
                   <ul className="check-list compact">
-                    <li>Real voiceover for every scene</li>
+                    <li>Character narration for every scene</li>
                     <li>Composed score mixed under narration</li>
-                    <li>Animated scenes with captions &amp; transitions</li>
+                    <li>Illustrated scenes with camera motion, captions &amp; transitions</li>
                   </ul>
                 </div>
               )}
@@ -300,6 +336,148 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
               </div>
             )}
           </section>
+
+          {!IS_MOCK && (
+            <section className="card flow-merge-card">
+              <div className="section-head-row">
+                <div>
+                  <span className="eyebrow">
+                    <Film size={14} /> Google Flow clips
+                  </span>
+                  <h2 className="section-title">Join real video clips</h2>
+                </div>
+                <span className="pill pill-dark">MP4 · max 6</span>
+              </div>
+              <p className="field-hint">
+                Generate short clips in Flow, then select them in story order. This joins their real motion and original
+                audio, crops to vertical 9:16, and uses no AI or Flow credits during merging.
+              </p>
+              <input
+                ref={flowFileRef}
+                className="sr-only"
+                type="file"
+                accept="video/mp4,.mp4"
+                multiple
+                disabled={rendering || flowMerging}
+                onChange={(event) => {
+                  const chosen = Array.from(event.currentTarget.files || []);
+                  event.currentTarget.value = '';
+                  if (chosen.length > 6) {
+                    setFlowMergeError('Choose no more than six Flow clips at a time.');
+                    return;
+                  }
+                  if (chosen.some((file) => !file.name.toLowerCase().endsWith('.mp4') || file.size > 40 * 1024 * 1024)) {
+                    setFlowMergeError('Choose MP4 clips, each 40 MB or smaller.');
+                    return;
+                  }
+                  setFlowMergeError('');
+                  setFlowFiles(chosen);
+                }}
+              />
+              <div className="flow-merge-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => flowFileRef.current?.click()}
+                  disabled={rendering || flowMerging}
+                >
+                  <Upload size={15} /> Choose Flow clips
+                </button>
+                <span className="mini-note">{flowFiles.length}/6 clips selected</span>
+              </div>
+              {flowFiles.length > 0 && (
+                <ol className="flow-clip-list">
+                  {flowFiles.map((file, index) => (
+                    <li className="flow-clip-item" key={`${file.name}-${file.lastModified}-${index}`}>
+                      <span className="flow-clip-name">
+                        <strong>{String(index + 1).padStart(2, '0')}</strong>
+                        <span>{file.name} · {formatBytes(file.size)}</span>
+                      </span>
+                      <span className="flow-clip-actions">
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs"
+                          aria-label={`Move ${file.name} up`}
+                          title="Move up"
+                          disabled={rendering || flowMerging || index === 0}
+                          onClick={() => moveFlowClip(index, -1)}
+                        >
+                          <ArrowUp size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs"
+                          aria-label={`Move ${file.name} down`}
+                          title="Move down"
+                          disabled={rendering || flowMerging || index === flowFiles.length - 1}
+                          onClick={() => moveFlowClip(index, 1)}
+                        >
+                          <ArrowDown size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs"
+                          aria-label={`Remove ${file.name}`}
+                          title="Remove clip"
+                          disabled={rendering || flowMerging}
+                          onClick={() => setFlowFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                        >
+                          <X size={13} />
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {flowMergeError && (
+                <div className="inline-error">
+                  <AlertCircle size={15} /> {flowMergeError}
+                </div>
+              )}
+              <button
+                type="button"
+                className="btn btn-lime btn-sm"
+                onClick={() => void runFlowMerge()}
+                disabled={rendering || flowMerging || flowFiles.length === 0}
+              >
+                {flowMerging ? (
+                  <>
+                    <span className="spinner spinner-sm" /> Joining clips…
+                  </>
+                ) : (
+                  <>
+                    <Film size={15} /> Merge selected clips
+                  </>
+                )}
+              </button>
+              {project.flowMerge && (
+                <div className="flow-merge-result">
+                  <div className="editor-preview-foot">
+                    <div>
+                      <span className="mini-note">Latest Flow edit</span>
+                      <strong>{project.flowMerge.clipCount} clips · {formatTime(project.flowMerge.duration)} · 720×1280</strong>
+                    </div>
+                    <a
+                      className="btn btn-ghost btn-sm"
+                      href={project.flowMerge.previewUrl}
+                      download
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <Download size={15} /> Download merged video
+                    </a>
+                  </div>
+                  <video
+                    className="flow-merge-video"
+                    src={project.flowMerge.previewUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                  />
+                </div>
+              )}
+            </section>
+          )}
 
           <section className="card timeline-card">
             <div className="section-head-row">
@@ -506,7 +684,7 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
                 type="button"
                 className="btn btn-lime btn-lg btn-block"
                 onClick={() => void runRender()}
-                disabled={rendering || (Boolean(previewUrl) && !dirty)}
+                disabled={rendering || flowMerging || (Boolean(previewUrl) && !dirty)}
               >
                 {rendering ? (
                   <>

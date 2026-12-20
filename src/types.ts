@@ -244,6 +244,15 @@ export interface EditState {
   height: number;
 }
 
+export interface FlowMerge {
+  previewUrl: string;
+  duration: number;
+  width: number;
+  height: number;
+  clipCount: number;
+  createdAt: string;
+}
+
 export interface ExportRecord {
   id: string;
   presetId: string;
@@ -279,6 +288,7 @@ export interface Project {
   script: Script | null;
   production: Production;
   edit: EditState;
+  flowMerge?: FlowMerge | null;
   exports: ExportRecord[];
   meta: { engines: Record<string, string | null> };
 }

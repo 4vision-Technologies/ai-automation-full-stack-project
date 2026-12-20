@@ -44,6 +44,7 @@ import {
 import { aspectDims, generateCover, generateFrame, generateProductionFrames } from './frames.js';
 import {
   environmentStatus,
+  mergeFlowClips,
   normalizeSettings,
   renderDraft,
   renderExport,
@@ -64,6 +65,7 @@ const ALLOWED_RESOLUTIONS = ['720p', '1080p', '4K'];
 const httpError = (status, message) => {
   const error = new Error(message);
   error.status = status;
+  error.publicMessage = message;
   return error;
 };
 
@@ -111,10 +113,12 @@ function startJob(kind, projectId, runner) {
       job.status = 'done';
       job.message = kind === 'export' ? 'Export ready' : 'Draft ready';
     } catch (error) {
-      console.error(`[job:${kind}] ${error.message}`);
+      console.error(`[job:${kind}:${job.id}]`, error);
       job.status = 'error';
-      job.error = error.message || 'Render failed';
-      job.message = 'Render failed';
+      job.error = kind === 'export'
+        ? 'The export could not be created. Your project is saved; please try again.'
+        : 'The video draft could not be created. Your script and settings are saved; please try again.';
+      job.message = 'Could not finish video';
     } finally {
       projectLocks.delete(projectId);
       if (jobs.size > 80) {
@@ -379,6 +383,41 @@ const upload = multer({
   },
 });
 
+const flowClipUpload = multer({
+  storage: multer.diskStorage({
+    destination(req, _file, callback) {
+      const directory = projectFile(req.params.id, 'flow-clips', req.flowBatchId);
+      fs.mkdir(directory, { recursive: true }).then(
+        () => callback(null, directory),
+        callback
+      );
+    },
+    filename(req, _file, callback) {
+      req.flowClipIndex = (req.flowClipIndex || 0) + 1;
+      callback(null, `clip-${String(req.flowClipIndex).padStart(2, '0')}.mp4`);
+    },
+  }),
+  limits: { files: 6, fileSize: 40 * 1024 * 1024 },
+  fileFilter: (req, file, callback) => {
+    if (file.mimetype === 'video/mp4' || path.extname(file.originalname).toLowerCase() === '.mp4') {
+      callback(null, true);
+    } else {
+      callback(httpError(400, 'Flow clips must be MP4 files.'));
+    }
+  },
+});
+
+async function receiveFlowClips(req, res, next) {
+  try {
+    await mustProject(req.params.id);
+    req.flowBatchId = uid('flow_');
+    req.flowClipIndex = 0;
+    flowClipUpload.array('clips', 6)(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+}
+
 app.post('/api/projects/:id/character/image', upload.single('image'), async (req, res) => {
   const project = await mustProject(req.params.id);
   if (!req.file) throw httpError(400, 'Choose an image to upload');
@@ -582,6 +621,35 @@ app.post('/api/projects/:id/edit/render', async (req, res) => {
   res.status(202).json({ job: publicJob(job) });
 });
 
+app.post('/api/projects/:id/flow-clips/merge', receiveFlowClips, async (req, res) => {
+  const project = await mustProject(req.params.id);
+  const files = Array.isArray(req.files) ? req.files : [];
+  if (!files.length) throw httpError(400, 'Choose at least one Flow MP4 clip.');
+
+  const batchId = req.flowBatchId;
+  const outputPath = projectFile(project.id, 'flow-clips', batchId, 'merged.mp4');
+  let result;
+  try {
+    result = await mergeFlowClips(project.id, files.map((file) => file.path), outputPath);
+  } catch (error) {
+    if (error?.code === 'FLOW_CLIP_INVALID') {
+      throw httpError(422, error.message);
+    }
+    throw error;
+  }
+
+  project.flowMerge = {
+    previewUrl: `${projectUrl(project.id, 'flow-clips', batchId, 'merged.mp4')}?v=${Date.now()}`,
+    duration: result.duration,
+    width: result.width,
+    height: result.height,
+    clipCount: result.clipCount,
+    createdAt: new Date().toISOString(),
+  };
+  await saveProject(project);
+  res.json({ project });
+});
+
 app.post('/api/projects/:id/exports', async (req, res) => {
   const project = await mustProject(req.params.id);
   if (!project.script?.scenes?.length) throw httpError(400, 'Generate a storyboard first');
@@ -659,7 +727,7 @@ app.post('/api/projects/:id/exports', async (req, res) => {
         const rec = fresh?.exports?.find((item) => item.id === exportId);
         if (fresh && rec) {
           rec.status = 'error';
-          rec.error = error.message || 'Export failed';
+          rec.error = 'The export could not be created. Your project is saved; please try again.';
           await saveProject(fresh);
         }
         throw error;
@@ -702,9 +770,18 @@ app.use((req, res, next) => {
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const status = error.status || (error.code === 'LIMIT_FILE_SIZE' ? 413 : 500);
-  const message = error.code === 'LIMIT_FILE_SIZE' ? 'Image is too large (14MB max)' : error.message || 'Something went wrong';
-  if (status >= 500) console.error('[api]', error);
-  res.status(status).json({ error: message });
+  if (status >= 500) {
+    const errorId = uid('err_');
+    console.error(`[api:${errorId}] ${req.method} ${req.originalUrl}`, error);
+    return res.status(status).json({
+      error: error.publicMessage || 'The studio could not complete this request. Your project is saved; please try again.',
+      errorId,
+    });
+  }
+  const message = error.code === 'LIMIT_FILE_SIZE'
+    ? 'Image is too large (14MB max)'
+    : error.message || 'The request could not be completed';
+  return res.status(status).json({ error: message });
 });
 
 async function start() {

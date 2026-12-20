@@ -234,7 +234,6 @@ function buildLayoutSvg({ layout, project, scene, sceneIndex, totalScenes, accen
 
   // Footer
   const footerY = layout.footerY;
-  parts.push(`<text x="${layout.brand.x}" y="${footerY}" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="18" letter-spacing="3" fill="#ffffff" fill-opacity="0.48">4VISION TECHNOLOGIES</text>`);
   parts.push(`<text x="${layout.lw - layout.brand.x}" y="${footerY}" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-weight="400" font-size="18" letter-spacing="1.5" fill="#ffffff" fill-opacity="0.48">${escapeXml(creator.toUpperCase())}</text>`);
 
   return parts.join('');

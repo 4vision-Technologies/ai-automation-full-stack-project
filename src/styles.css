@@ -4987,6 +4987,82 @@ code {
   line-height: 1.45;
 }
 
+.flow-merge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+}
+
+.flow-merge-card > .field-hint {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.flow-merge-actions,
+.flow-clip-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flow-clip-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flow-clip-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.flow-clip-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.flow-clip-name > span {
+  overflow-wrap: anywhere;
+}
+
+.flow-clip-name strong {
+  color: var(--lime);
+  flex-shrink: 0;
+}
+
+.flow-clip-actions {
+  flex-shrink: 0;
+}
+
+.flow-merge-result {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.flow-merge-video {
+  display: block;
+  width: min(280px, 100%);
+  aspect-ratio: 9 / 16;
+  border-radius: 16px;
+  background: #000;
+  object-fit: contain;
+}
+
 .editor-error {
   margin-top: 0;
 }
@@ -7562,6 +7638,10 @@ code {
   }
 
   .editor-preview-card {
+    padding: 14px;
+  }
+
+  .flow-merge-card {
     padding: 14px;
   }
 

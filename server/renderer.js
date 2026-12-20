@@ -54,6 +54,17 @@ async function probeDuration(file) {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+async function probeHasStream(file, selector) {
+  const { stdout } = await run('ffprobe', [
+    '-v', 'error',
+    '-select_streams', selector,
+    '-show_entries', 'stream=codec_type',
+    '-of', 'csv=p=0',
+    file,
+  ], { timeout: 15000 });
+  return Boolean(stdout.trim());
+}
+
 export function normalizeSettings(project, overrides = {}) {
   const defaults = {
     voiceId: project.character?.voiceId || 'Daniel',
@@ -185,7 +196,7 @@ export async function renderVideo(project, options = {}) {
         try {
           clip = await synthesizeVoice(scenes[i].vo, voice, i, workDir);
         } catch (error) {
-          console.warn(`[render] voice synthesis failed for scene ${i + 1}:`, error.message);
+          throw new Error(`Voiceover could not be generated for scene ${i + 1}: ${error.message}`);
         }
       }
       voiceClips.push(clip);
@@ -388,6 +399,82 @@ export async function renderDraft(project, { settings, onProgress } = {}) {
     previewUrl: `${projectUrl(project.id, 'draft', 'draft.mp4')}?v=${Date.now()}`,
     fileName: 'draft.mp4',
   };
+}
+
+export async function mergeFlowClips(projectId, clipPaths, outputPath) {
+  if (!Array.isArray(clipPaths) || clipPaths.length < 1 || clipPaths.length > 6) {
+    const error = new Error('Choose between 1 and 6 MP4 clips.');
+    error.code = 'FLOW_CLIP_INVALID';
+    throw error;
+  }
+
+  const workDir = projectFile(projectId, 'renders', uid('flow_merge_'));
+  await fs.mkdir(workDir, { recursive: true });
+
+  try {
+    const normalizedFiles = [];
+    let totalDuration = 0;
+
+    for (let i = 0; i < clipPaths.length; i += 1) {
+      const source = clipPaths[i];
+      const duration = await probeDuration(source);
+      if (!(await probeHasStream(source, 'v:0'))) {
+        const error = new Error(`Clip ${i + 1} has no readable video track.`);
+        error.code = 'FLOW_CLIP_INVALID';
+        throw error;
+      }
+      if (duration > 60) {
+        const error = new Error(`Clip ${i + 1} is longer than 60 seconds.`);
+        error.code = 'FLOW_CLIP_INVALID';
+        throw error;
+      }
+      totalDuration += duration;
+      if (totalDuration > 180) {
+        const error = new Error('Combined clip duration cannot exceed 180 seconds.');
+        error.code = 'FLOW_CLIP_INVALID';
+        throw error;
+      }
+
+      const hasAudio = await probeHasStream(source, 'a:0');
+      const normalizedPath = path.join(workDir, `clip-${String(i + 1).padStart(2, '0')}.mp4`);
+      const args = ['-y', '-hide_banner', '-loglevel', 'error', '-i', source];
+      if (!hasAudio) {
+        args.push('-f', 'lavfi', '-t', String(duration), '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
+      }
+      args.push(
+        '-map', '0:v:0',
+        '-map', hasAudio ? '0:a:0' : '1:a:0',
+        '-vf', 'scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,setsar=1,format=yuv420p',
+        '-af', 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad',
+        '-shortest',
+        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
+        '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+        '-movflags', '+faststart',
+        normalizedPath
+      );
+      await run('ffmpeg', args, { timeout: 180000 });
+      normalizedFiles.push(normalizedPath);
+    }
+
+    const concatList = path.join(workDir, 'clips.txt');
+    const entries = normalizedFiles
+      .map((file) => `file '${file.replace(/'/g, "'\\''")}'`)
+      .join('\n');
+    await fs.writeFile(concatList, `${entries}\n`, 'utf8');
+    await fs.mkdir(path.dirname(outputPath), { recursive: true });
+    await run('ffmpeg', [
+      '-y', '-hide_banner', '-loglevel', 'error',
+      '-f', 'concat', '-safe', '0', '-i', concatList,
+      '-c', 'copy', '-movflags', '+faststart',
+      outputPath,
+    ], { timeout: 180000 });
+
+    const duration = await probeDuration(outputPath);
+    if (!duration) throw new Error('Merged video has no measurable duration.');
+    return { duration, width: 720, height: 1280, clipCount: clipPaths.length };
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true });
+  }
 }
 
 const PLATFORM_SLUGS = {

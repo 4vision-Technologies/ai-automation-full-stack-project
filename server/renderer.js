@@ -403,7 +403,7 @@ export async function renderExport(project, { preset = {}, aspect = '9:16', reso
   const merged = normalizeSettings(project, settings);
   const id = exportId || uid('exp_');
   const platformSlug = PLATFORM_SLUGS[preset.id] || String(preset.id || 'export').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
-  const fileName = `origyn-${project.id.slice(-6)}-${platformSlug}-${aspect.replace(':', 'x')}-${resolution.toLowerCase()}-${id.slice(-4)}.mp4`;
+  const fileName = `4vision-technologies-${project.id.slice(-6)}-${platformSlug}-${aspect.replace(':', 'x')}-${resolution.toLowerCase()}-${id.slice(-4)}.mp4`;
   const outputPath = projectFile(project.id, 'exports', fileName);
   const result = await renderVideo(project, {
     aspect,

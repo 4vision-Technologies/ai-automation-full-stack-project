@@ -166,7 +166,7 @@ function buildLayoutSvg({ layout, project, scene, sceneIndex, totalScenes, accen
   const px = layout.brand.x + mark * 0.34;
   const py = brandY + mark * 0.27;
   parts.push(`<path d="M ${px} ${py} L ${px + mark * 0.34} ${brandY + mark * 0.5} L ${px} ${brandY + mark * 0.73} Z" fill="#0b0c0e"/>`);
-  parts.push(`<text x="${layout.brand.x + mark + 16}" y="${brandY + mark * 0.7}" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="${Math.round(mark * 0.56)}" letter-spacing="${Math.round(mark * 0.16)}" fill="#F5F1E8">ORIGYN</text>`);
+  parts.push(`<text x="${layout.brand.x + mark + 16}" y="${brandY + mark * 0.7}" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="${Math.round(mark * 0.56)}" letter-spacing="${Math.round(mark * 0.16)}" fill="#F5F1E8">4VISION</text>`);
 
   const chipText = `${String(sceneIndex + 1).padStart(2, '0')} / ${String(totalScenes).padStart(2, '0')}`;
   const chipW = 132;
@@ -234,7 +234,7 @@ function buildLayoutSvg({ layout, project, scene, sceneIndex, totalScenes, accen
 
   // Footer
   const footerY = layout.footerY;
-  parts.push(`<text x="${layout.brand.x}" y="${footerY}" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="18" letter-spacing="3" fill="#ffffff" fill-opacity="0.48">ORIGYN ORIGINAL</text>`);
+  parts.push(`<text x="${layout.brand.x}" y="${footerY}" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="18" letter-spacing="3" fill="#ffffff" fill-opacity="0.48">4VISION TECHNOLOGIES</text>`);
   parts.push(`<text x="${layout.lw - layout.brand.x}" y="${footerY}" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-weight="400" font-size="18" letter-spacing="1.5" fill="#ffffff" fill-opacity="0.48">${escapeXml(creator.toUpperCase())}</text>`);
 
   return parts.join('');
@@ -431,7 +431,7 @@ export async function generateCover(project) {
     <circle cx="1010" cy="360" r="300" fill="none" stroke="#fff" stroke-opacity="0.14" stroke-width="2" stroke-dasharray="3 16"/>
     <circle cx="1010" cy="360" r="210" fill="none" stroke="#fff" stroke-opacity="0.1" stroke-width="2"/>
     <rect x="64" y="56" width="40" height="40" rx="12" fill="${accent}"/><path d="M77 67 L91 76 L77 85 Z" fill="#0b0c0e"/>
-    <text x="120" y="84" font-family="Arial, sans-serif" font-weight="700" font-size="23" letter-spacing="5" fill="#F5F1E8">ORIGYN</text>
+    <text x="120" y="84" font-family="Arial, sans-serif" font-weight="700" font-size="23" letter-spacing="5" fill="#F5F1E8">4VISION</text>
     <text x="64" y="196" font-family="Arial, sans-serif" font-weight="700" font-size="18" letter-spacing="4" fill="${accent}">${escapeXml((project.dna?.niche || 'NEW ORIGINAL').toUpperCase())}</text>
     ${titleLines.map((line, i) => `<text x="64" y="${282 + i * 72}" font-family="Georgia, serif" font-weight="700" font-size="66" letter-spacing="-1.5" fill="#F6F2E8">${escapeXml(line)}</text>`).join('')}
     <rect x="64" y="${330 + titleLines.length * 72}" width="100" height="8" rx="4" fill="${accent}"/>

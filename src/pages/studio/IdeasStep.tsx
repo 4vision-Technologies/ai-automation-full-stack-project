@@ -236,7 +236,7 @@ export default function IdeasStep({ project, goTo, onProject }: StepProps) {
           <div>
             <h3 className="display">Have your own topic?</h3>
             <p>
-              Describe the idea in a sentence. Origyn wraps it in the reference&rsquo;s hook and story architecture so it
+              Describe the idea in a sentence. 4Vision Technologies wraps it in the reference&rsquo;s hook and story architecture so it
               still feels native to the DNA.
             </p>
           </div>

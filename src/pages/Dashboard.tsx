@@ -373,7 +373,7 @@ export default function Dashboard({ view }: { view: 'overview' | 'projects' }) {
                   <div className="hero-phone-fallback">
                     <img src="/assets/backgrounds/bg-2.jpg" alt="" />
                     <div className="hero-fallback-copy">
-                      <span>ORIGYN ORIGINAL</span>
+                      <span>4VISION TECHNOLOGIES</span>
                       <strong className="display">Every signal becomes a story.</strong>
                     </div>
                   </div>
@@ -521,7 +521,7 @@ export default function Dashboard({ view }: { view: 'overview' | 'projects' }) {
               <Clapperboard size={26} />
             </div>
             <h3 className="display">Your first original is one link away.</h3>
-            <p>Start with a reference channel and Origyn will guide you from DNA to final export.</p>
+            <p>Start with a reference channel and 4Vision Technologies will guide you from analysis to final export.</p>
             <Link to="/studio/new" className="btn btn-lime">
               <Plus size={17} /> Start a new project
             </Link>

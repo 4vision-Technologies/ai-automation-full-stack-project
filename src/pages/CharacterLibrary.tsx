@@ -139,7 +139,7 @@ export default function CharacterLibrary() {
               </span>
               <h3 className="display">Bring your own</h3>
               <p>
-                Upload any clean portrait inside a project. Origyn resizes it locally, masks it into a character card and
+                Upload any clean portrait inside a project. 4Vision Technologies resizes it locally, masks it into a character card and
                 reuses the exact same face in every scene.
               </p>
               <ul className="check-list compact">

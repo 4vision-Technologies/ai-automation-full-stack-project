@@ -692,12 +692,12 @@ async function start() {
   mediaStatus = await environmentStatus();
   app.listen(PORT, () => {
     const llm = llmStatus();
-    console.log(`\n  Origyn API ready → http://localhost:${PORT}`);
+    console.log(`\n  4Vision Technologies API ready → http://localhost:${PORT}`);
     console.log(`  Intelligence: ${llm.configured ? `live (${llm.model})` : 'local demo engine'} · Media: ffmpeg=${mediaStatus.ffmpeg} tts=${mediaStatus.tts}\n`);
   });
 }
 
 start().catch((error) => {
-  console.error('Failed to start Origyn API:', error);
+  console.error('Failed to start 4Vision Technologies API:', error);
   process.exit(1);
 });

@@ -51,7 +51,7 @@ export default function NewProject() {
             Finish with a <em>finished film.</em>
           </h1>
           <p className="page-subtitle">
-            Paste a public channel or video. Origyn breaks down why it works, turns that DNA into an original
+            Paste a public channel or video. 4Vision Technologies turns the reference into an original
             concept, and produces an edited video with your own AI character.
           </p>
         </div>
@@ -121,7 +121,7 @@ export default function NewProject() {
             <p className="muted small">
               {isMockMode
                 ? 'Every screen is live and driven by mock models: DNA reports, trend ideas, scripts, storyboard frames and timed render jobs. The backend will replace the mock layer without changing this UI.'
-                : 'Origyn renders every cut locally with FFmpeg: animated scenes, a consistent character, synthesized voiceover, a custom score, captions, transitions and platform-ready aspect ratios.'}
+                : '4Vision Technologies renders every cut locally with FFmpeg: animated scenes, a consistent character, synthesized voiceover, a custom score, captions, transitions and platform-ready aspect ratios.'}
             </p>
             <div className="render-format-row">
               <span>9:16</span>

@@ -33,7 +33,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   try {
     response = await fetch(path, { ...options, headers });
   } catch {
-    throw new Error('Cannot reach the Origyn API. Is the server running on port 8787?');
+    throw new Error('Cannot reach the 4Vision Technologies API. Is the server running on port 8787?');
   }
   const text = await response.text();
   let payload: unknown = null;

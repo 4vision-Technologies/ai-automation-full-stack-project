@@ -329,8 +329,8 @@ export default function Settings() {
             {isMock
               ? 'The studio is running in preview mode. DNA reports, ideas, scripts, storyboard frames, renders and exports use sample models in this browser. No server, API key or media tools are required.'
               : mode === 'ai'
-                ? `Origyn is calling ${llm?.model || 'your configured model'} for DNA reports, idea generation and scripts. Every AI response is validated and falls back to the local engine if anything fails.`
-                : 'Origyn is running its curated local intelligence engine. DNA reports, ideas and scripts are fully functional offline. Add an OpenAI-compatible key to enable live reasoning.'}
+                ? `4Vision Technologies is calling ${llm?.model || 'your configured model'} for DNA reports, idea generation and scripts. Every AI response is validated and falls back to the local engine if anything fails.`
+                : '4Vision Technologies is running its curated local intelligence engine. DNA reports, ideas and scripts are fully functional offline. Add an OpenAI-compatible key to enable live reasoning.'}
           </p>
           <div className="status-list">
             {isMock ? (
@@ -496,7 +496,7 @@ export default function Settings() {
           </div>
           <ul className="check-list">
             <li>
-              Projects are stored in this browser under <code>localStorage</code> (<code>origyn.mock.v1</code>)
+              Projects are stored in this browser under <code>localStorage</code>
             </li>
             <li>Uploaded character images are downscaled in-browser and never leave this machine</li>
             <li>No network requests are made in preview mode. Nothing is sent to an AI provider.</li>
@@ -517,7 +517,7 @@ export default function Settings() {
       </div>
 
       <div className="settings-foot card">
-        <span className="eyebrow">Origyn Studio · mockup build</span>
+        <span className="eyebrow">4Vision Technologies · Studio</span>
         <p>
           Reference URL → Content DNA → Trend Discovery → AI Character → Script &amp; Storyboard → Scene Generation →
           Auto Video Edit → Multi-Platform Export. Each step uses its own core engine.

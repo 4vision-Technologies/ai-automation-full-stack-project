@@ -11,12 +11,12 @@ export function LogoMark({ size = 34 }: { size?: number }) {
 
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
-    <Link to="/" className={`brand ${compact ? 'brand-compact' : ''}`} aria-label="Origyn home">
+    <Link to="/" className={`brand ${compact ? 'brand-compact' : ''}`} aria-label="4Vision Technologies home">
       <LogoMark size={compact ? 30 : 36} />
       {!compact && (
         <span className="brand-text">
-          <span className="brand-name">origyn</span>
-          <span className="brand-tag">STORY ENGINE</span>
+          <span className="brand-name">4Vision</span>
+          <span className="brand-tag">TECHNOLOGIES</span>
         </span>
       )}
     </Link>

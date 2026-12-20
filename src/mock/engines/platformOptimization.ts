@@ -82,7 +82,7 @@ export function createExportRecord(
     status,
     url: ready ? `mock://export/${project.id}/${preset.id}-${aspect}-${resolution}` : null,
     fileName: ready
-      ? `origyn-${project.id}-${preset.id}-${aspect.replace(':', 'x')}-${resolution}.mp4`
+      ? `4vision-technologies-${project.id}-${preset.id}-${aspect.replace(':', 'x')}-${resolution}.mp4`
       : null,
     size: ready ? estimateExportSize(duration, resolution) : 0,
     duration: ready ? duration : 0,
@@ -100,7 +100,7 @@ export function completeExportRecord(
     ...record,
     status: 'ready',
     url: `mock://export/${project.id}/${record.id}`,
-    fileName: `origyn-${project.id}-${record.presetId}-${record.aspect.replace(':', 'x')}-${record.resolution}.mp4`,
+    fileName: `4vision-technologies-${project.id}-${record.presetId}-${record.aspect.replace(':', 'x')}-${record.resolution}.mp4`,
     size: estimateExportSize(duration, record.resolution),
     duration,
     completedAt: new Date().toISOString(),

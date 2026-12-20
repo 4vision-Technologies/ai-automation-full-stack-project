@@ -79,7 +79,7 @@ export default function Layout() {
               System status →
             </NavLink>
           </div>
-          <div className="sidebar-foot">Origyn Studio · v0.1</div>
+          <div className="sidebar-foot">4Vision Technologies · v0.1</div>
         </div>
       </aside>
 

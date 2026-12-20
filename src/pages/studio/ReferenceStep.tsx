@@ -25,7 +25,7 @@ export default function ReferenceStep({ project, onProject, goTo }: StepProps) {
           <p className="step-sub">
             {hasDna
               ? 'Your DNA report is saved. Re-analyzing the reference rebuilds the strategy from scratch and resets later steps.'
-              : 'Paste a public channel or video. Origyn reads the niche, hooks, structure, pacing and visual language behind its performance.'}
+              : 'Paste a public channel or video to build an original content strategy. TikTok links may expose limited details about the video itself.'}
           </p>
         </div>
         <div className="step-aside-note">

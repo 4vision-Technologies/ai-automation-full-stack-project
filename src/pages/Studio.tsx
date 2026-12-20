@@ -90,9 +90,11 @@ export default function Studio() {
   useEffect(() => {
     if (!project) return;
     const label = STEP_LABELS.find((item) => item.key === activeStep)?.label;
-    document.title = label ? `${project.title || 'Untitled project'} · ${label} | Origyn Studio` : 'Origyn Studio';
+    document.title = label
+      ? `${project.title || 'Untitled project'} · ${label} | 4Vision Technologies`
+      : '4Vision Technologies';
     return () => {
-      document.title = 'Origyn Studio | Original Stories';
+      document.title = '4Vision Technologies | Original Stories';
     };
   }, [project, activeStep]);
 
@@ -155,7 +157,7 @@ export default function Studio() {
           <span className="spinner" />
           <div>
             <strong>Loading studio tools…</strong>
-            <span className="muted small">Connecting to the Origyn engine</span>
+            <span className="muted small">Connecting to 4Vision Technologies</span>
           </div>
         </div>
       </div>

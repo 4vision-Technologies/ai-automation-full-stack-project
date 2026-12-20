@@ -405,7 +405,7 @@ function paintFrame(
   ctx.fill();
   ctx.fillStyle = '#F5F1E8';
   ctx.font = `700 ${Math.round(mark * 0.56)}px ${SANS}`;
-  spacedText(ctx, 'ORIGYN', layout.brand.x + mark + 16, brandY + mark * 0.7, Math.round(mark * 0.16));
+  spacedText(ctx, '4VISION', layout.brand.x + mark + 16, brandY + mark * 0.7, Math.round(mark * 0.16));
 
   // Scene counter chip
   const chipText = `${String(sceneIndex + 1).padStart(2, '0')} / ${String(totalScenes).padStart(2, '0')}`;
@@ -546,7 +546,7 @@ function paintFrame(
   // 13. Footer
   ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
   ctx.font = `700 18px ${SANS}`;
-  spacedText(ctx, 'ORIGYN ORIGINAL', layout.brand.x, layout.footerY, 3);
+  spacedText(ctx, '4VISION TECHNOLOGIES', layout.brand.x, layout.footerY, 3);
   ctx.font = `400 18px ${SANS}`;
   spacedText(ctx, creator.toUpperCase(), lw - layout.brand.x, layout.footerY, 1.5, 'right');
 
@@ -732,7 +732,7 @@ export function mockCoverUrl(project: ProjectSummary): string {
   ctx.fill();
   ctx.fillStyle = '#F5F1E8';
   ctx.font = `700 23px ${SANS}`;
-  spacedText(ctx, 'ORIGYN', 120, 84, 5);
+  spacedText(ctx, '4VISION', 120, 84, 5);
 
   // Niche kicker
   ctx.fillStyle = accent;
@@ -761,14 +761,14 @@ export function mockCoverUrl(project: ProjectSummary): string {
   ctx.fill();
 
   // Footer chips
-  ctx.font = `700 17px ${SANS}`;
+  ctx.font = `700 14px ${SANS}`;
   const hasScore = Boolean(project.score);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
   const chipY = 640;
   roundRect(ctx, 64, chipY, 250, 38, 19);
   ctx.fill();
   ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-  spacedText(ctx, 'ORIGYN ORIGINAL', 86, chipY + 25, 2.5);
+  spacedText(ctx, '4VISION TECHNOLOGIES', 86, chipY + 25, 1.5);
   if (hasScore) {
     ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.16)`;
     roundRect(ctx, 330, chipY, 168, 38, 19);

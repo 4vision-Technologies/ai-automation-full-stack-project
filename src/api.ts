@@ -44,12 +44,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     payload = null;
   }
   if (!response.ok) {
-    const message = response.status >= 500
+    const body = payload && typeof payload === 'object' ? payload as Record<string, unknown> : null;
+    const serverMessage = typeof body?.error === 'string' && body.error ? body.error : '';
+    const fallbackMessage = response.status >= 500
       ? 'The studio could not complete this request. Your project is saved; please try again in a moment.'
-      : payload && typeof payload === 'object' && 'error' in payload
-        ? String((payload as { error: string }).error)
-        : 'The request could not be completed. Please check the information and try again.';
-    throw new Error(message);
+      : 'The request could not be completed. Please check the information and try again.';
+    const errorId = typeof body?.errorId === 'string' && body.errorId ? ` (Reference: ${body.errorId})` : '';
+    throw new Error(`${serverMessage || fallbackMessage}${errorId}`);
   }
   return payload as T;
 }

@@ -22,7 +22,7 @@ const PIPELINE = [
   { icon: UserRound, title: 'Cast', copy: 'Bring your own AI character with a consistent look.' },
   { icon: FileText, title: 'Write', copy: 'Get a scene-by-scene script and editable storyboard.' },
   { icon: Clapperboard, title: 'Produce', copy: 'Generate every scene in your character’s world.' },
-  { icon: AudioLines, title: 'Auto-edit', copy: 'Voiceover, score, motion, captions and color — automatically.' },
+  { icon: AudioLines, title: 'Auto-edit', copy: 'Voiceover, score, motion, captions and color are applied automatically.' },
   { icon: Share2, title: 'Export', copy: 'Publish-ready renders for every major platform.' },
 ];
 

@@ -282,7 +282,7 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
                     type="button"
                     className="btn btn-ghost btn-sm"
                     onClick={() =>
-                      toast('Simulated preview — the downloadable MP4 lands once the render backend is connected.', 'info')
+                      toast('Preview simulated. Downloadable MP4s are available after server rendering is configured.', 'info')
                     }
                   >
                     <Download size={15} /> Download draft
@@ -494,7 +494,7 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
             <div className="editor-render-bar">
               {dirty && previewUrl && !rendering && (
                 <span className="render-dirty-note">
-                  <Sparkles size={13} /> Settings changed — re-render to apply them.
+                  <Sparkles size={13} /> Settings changed. Re-render to apply them.
                 </span>
               )}
               {dirty && !previewUrl && !rendering && (
@@ -560,7 +560,7 @@ export default function EditorStep({ project, config, onProject, goTo }: StepPro
           <span className="eyebrow">Next · Step 08</span>
           <strong>Export platform-ready versions</strong>
           <span className="footer-sub">
-            YouTube, Shorts, Reels, Facebook and TikTok — 9:16, 16:9 or 1:1 in 720p, 1080p or 4K.
+            YouTube, Shorts, Reels, Facebook and TikTok formats: 9:16, 16:9 or 1:1 at 720p, 1080p or 4K.
           </span>
         </div>
         <button

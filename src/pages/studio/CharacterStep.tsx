@@ -593,7 +593,7 @@ export default function CharacterStep({ project, config, goTo, onProject }: Step
             </button>
             <p className="field-hint centered">
               {initialSig && formSignature(form) === initialSig && project.character?.name
-                ? 'No changes — continuing keeps your existing script and media.'
+                ? 'No changes. Continuing keeps your existing script and media.'
                 : 'Saving a changed character rebuilds the script and later steps.'}
             </p>
           </div>

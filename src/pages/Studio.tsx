@@ -90,9 +90,9 @@ export default function Studio() {
   useEffect(() => {
     if (!project) return;
     const label = STEP_LABELS.find((item) => item.key === activeStep)?.label;
-    document.title = label ? `${project.title || 'Untitled project'} · ${label} — Origyn` : 'Origyn Studio';
+    document.title = label ? `${project.title || 'Untitled project'} · ${label} | Origyn Studio` : 'Origyn Studio';
     return () => {
-      document.title = 'Origyn — Viral DNA, Original Stories';
+      document.title = 'Origyn Studio | Original Stories';
     };
   }, [project, activeStep]);
 

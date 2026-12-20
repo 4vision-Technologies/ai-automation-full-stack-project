@@ -123,7 +123,7 @@ export default function DnaStep({ project, goTo }: StepProps) {
             <span className="dna-card-icon">
               <UsersRound size={17} />
             </span>
-            <h3 className="display">Who is watching — and why</h3>
+            <h3 className="display">Who is watching, and why?</h3>
           </div>
           <p className="dna-lead">{dna.audience.primary}</p>
           <div className="audience-meta">

@@ -25,10 +25,10 @@ import { useApp } from '../context';
 import { ENGINE_META } from '../mock/engines';
 import { resetMockWorkspace } from '../mock/store';
 
-const ENV_TEMPLATE = `# Default — front-end mockup powered by mock models in the browser
+const ENV_TEMPLATE = `# Default: front-end preview powered by browser models
 VITE_API_MODE=mock
 
-# Next — connect the live backend (HTTP /api/*)
+# Live: connect to the server API
 VITE_API_MODE=live`;
 
 const STACK: {
@@ -184,7 +184,7 @@ export default function Settings() {
       toast('Environment template copied.', 'success');
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
-      toast('Could not copy — select the text and copy it manually.', 'error');
+      toast('Could not copy. Select the text and copy it manually.', 'error');
     }
   };
 
@@ -201,7 +201,7 @@ export default function Settings() {
     try {
       resetMockWorkspace();
       await refreshConfig();
-      toast('Mock workspace reset — seeded demo projects restored.', 'success');
+      toast('Mock workspace reset. Sample projects are restored.', 'success');
     } catch {
       toast('Could not reset the mock workspace.', 'error');
     } finally {
@@ -220,9 +220,9 @@ export default function Settings() {
             The stack <em>behind the studio.</em>
           </h1>
           <p className="page-subtitle">
-            This build is the front-end mockup. Every screen runs on an in-browser mock model — projects persist in
-            localStorage, storyboard frames are painted on canvas, and renders advance as timed jobs. The real backend
-            plugs in behind the same API boundary next.
+            {isMock
+              ? 'This preview uses browser-based sample data. Projects are stored locally, and renders are simulated.'
+              : 'This studio connects to your live server API. AI features use configured providers, and media renders run on the server.'}
           </p>
         </div>
         <div className="settings-head-actions">
@@ -265,9 +265,9 @@ export default function Settings() {
           </span>
         </div>
         <p className="settings-lead">
-          Each core capability is its own engine with a narrow contract — it can be swapped to its own LLM, image,
-          video, voice or FFmpeg service without touching the others. Every studio step is powered by exactly one of
-          them; in this mockup all seven run in-browser as separate modules under <code>src/mock/engines</code>.
+          Each capability has a focused engine contract. Connect language, image, video, voice, or FFmpeg services
+          independently, without changing the other engines. In preview mode, all seven modules run in the browser
+          under <code>src/mock/engines</code>.
         </p>
         <div className="engine-grid">
           {ENGINE_META.map((engine) => {
@@ -327,7 +327,7 @@ export default function Settings() {
           </div>
           <p className="settings-lead">
             {isMock
-              ? 'The studio is running in mockup mode. DNA reports, trend ideas, scripts, character saves, storyboard frames, draft renders and platform exports are all produced by mock models in this browser — no server, API keys or media tools needed.'
+              ? 'The studio is running in preview mode. DNA reports, ideas, scripts, storyboard frames, renders and exports use sample models in this browser. No server, API key or media tools are required.'
               : mode === 'ai'
                 ? `Origyn is calling ${llm?.model || 'your configured model'} for DNA reports, idea generation and scripts. Every AI response is validated and falls back to the local engine if anything fails.`
                 : 'Origyn is running its curated local intelligence engine. DNA reports, ideas and scripts are fully functional offline. Add an OpenAI-compatible key to enable live reasoning.'}
@@ -345,7 +345,7 @@ export default function Settings() {
                   ok
                   icon={Cpu}
                   title="Mock model layer"
-                  detail="src/mock — seeded projects, AI-style outputs and simulated latency"
+                  detail="src/mock modules, sample projects, generated examples and simulated latency"
                 />
                 <StatusRow
                   ok
@@ -385,7 +385,7 @@ export default function Settings() {
                   detail={
                     mode === 'ai'
                       ? 'DNA, ideas and script generation use the configured LLM'
-                      : 'Local curated engine in use — no external requests are made'
+                      : 'Local curated engine in use. No external requests are made.'
                   }
                 />
                 <StatusRow
@@ -430,7 +430,7 @@ export default function Settings() {
               <span className="settings-step-num">2</span>
               <div>
                 <strong>Point at the live API</strong>
-                <p>Set <code>VITE_API_MODE=live</code> — every request switches to HTTP <code>/api/*</code>.</p>
+                <p>Set <code>VITE_API_MODE=live</code> to route requests to the HTTP <code>/api/*</code> service.</p>
               </div>
             </div>
             <div className="settings-step">
@@ -499,11 +499,11 @@ export default function Settings() {
               Projects are stored in this browser under <code>localStorage</code> (<code>origyn.mock.v1</code>)
             </li>
             <li>Uploaded character images are downscaled in-browser and never leave this machine</li>
-            <li>No network requests are made in mockup mode — nothing is sent to any AI provider</li>
+            <li>No network requests are made in preview mode. Nothing is sent to an AI provider.</li>
             <li>Refreshing keeps your work; <strong>Reset mock data</strong> restores the seeded demo projects</li>
             <li>
-              Drafts and exports are simulated previews — no MP4 is encoded yet, and download buttons explain what is
-              mocked
+              Drafts and exports are simulated previews. No MP4 is encoded in preview mode, and download buttons explain what is
+              simulated.
             </li>
           </ul>
           <div className="settings-callout">
@@ -520,8 +520,8 @@ export default function Settings() {
         <span className="eyebrow">Origyn Studio · mockup build</span>
         <p>
           Reference URL → Content DNA → Trend Discovery → AI Character → Script &amp; Storyboard → Scene Generation →
-          Auto Video Edit → Multi-Platform Export. Each step is powered by its own core engine — front-end mockup
-          today, connected backend next.
+          Auto Video Edit → Multi-Platform Export. Each step uses its own core engine.
+          {isMock ? ' This preview uses sample data.' : ' The live server API is connected.'}
         </p>
       </div>
     </div>

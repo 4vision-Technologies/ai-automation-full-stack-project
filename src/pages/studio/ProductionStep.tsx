@@ -204,7 +204,7 @@ export default function ProductionStep({ project, config, onProject, goTo }: Ste
             Every frame, in <em>{character?.name || 'your character'}&rsquo;s</em> world.
           </h1>
           <p className="step-sub">
-            {frames.length} scenes generated from your approved storyboard. Step through each frame — then let the
+            {frames.length} scenes generated from your approved storyboard. Review each frame, then let the
             auto-editor add motion, voice, music and cuts.
           </p>
         </div>
@@ -306,7 +306,7 @@ export default function ProductionStep({ project, config, onProject, goTo }: Ste
                 <dt>
                   <Sparkles size={13} /> Action
                 </dt>
-                <dd>{scene.action || '—'}</dd>
+                <dd>{scene.action || 'No action specified'}</dd>
               </div>
               <div>
                 <dt>

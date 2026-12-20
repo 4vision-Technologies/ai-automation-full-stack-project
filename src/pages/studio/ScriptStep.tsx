@@ -307,7 +307,7 @@ export default function ScriptStep({ project, config, onProject, goTo }: StepPro
       : saveState === 'pending'
         ? 'Unsaved changes…'
         : saveState === 'error'
-          ? 'Save failed — retrying on next edit'
+          ? 'Save failed. It will retry on your next edit.'
           : savedAt
             ? `All edits saved · ${savedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
             : 'All edits saved';
@@ -323,8 +323,8 @@ export default function ScriptStep({ project, config, onProject, goTo }: StepPro
             Review every beat. <em>Then roll camera.</em>
           </h1>
           <p className="step-sub">
-            Edit the title, hook, narration and scene directions. Previews and timings update as you refine — then
-            approve to generate the scene frames.
+            Edit the title, hook, narration and scene directions. Previews and timings update as you refine.
+            Approve the script to generate scene frames.
           </p>
         </div>
         <div className="script-status-col">
@@ -394,7 +394,7 @@ export default function ScriptStep({ project, config, onProject, goTo }: StepPro
             className="input"
             value={instruction}
             maxLength={500}
-            placeholder="Optional direction for a rewrite — e.g. make the hook more contrarian, add a story about a first job…"
+            placeholder="Optional direction for a rewrite, such as a more contrarian hook or a story about a first job…"
             onChange={(event) => setInstruction(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey) {

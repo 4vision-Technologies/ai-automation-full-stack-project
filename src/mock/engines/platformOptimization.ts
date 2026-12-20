@@ -17,7 +17,7 @@ const meta: EngineMeta = {
   stepLabel: 'Multi-Platform Export',
   tagline: 'Prepares platform-specific export formats and resolutions.',
   description:
-    'Reframes the finished edit for each destination — 9:16 for TikTok and Reels, 16:9 for YouTube, 1:1 for feed posts — at 720p, 1080p or 4K with platform-safe encoding.',
+    'Reframes the finished edit for each destination: 9:16 for TikTok and Reels, 16:9 for YouTube, and 1:1 for feed posts. Exports support 720p, 1080p or 4K.',
   inputs: ['Edited draft', 'Target platform preset'],
   outputs: ['Platform-ready MP4', 'Aspect & resolution variant', 'Export metadata'],
   capabilities: ['Aspect reframing', 'Resolution scaling', 'Platform presets', 'Packaging & metadata'],

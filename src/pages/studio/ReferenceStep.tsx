@@ -66,7 +66,7 @@ export default function ReferenceStep({ project, onProject, goTo }: StepProps) {
             <Lightbulb size={18} />
           </span>
           <strong>Original idea radar</strong>
-          <p>Four timely concepts built from the DNA — never copies — plus room for your own angle.</p>
+          <p>Four timely concepts drawn from the DNA, not copied from it. Add your own angle, too.</p>
         </div>
         <div className="info-tile card">
           <span className="info-tile-icon coral">

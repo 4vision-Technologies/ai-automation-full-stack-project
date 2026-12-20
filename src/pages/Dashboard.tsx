@@ -46,7 +46,7 @@ const SIGNALS = [
   {
     topic: 'Fermentation at home',
     growth: '+77%',
-    copy: 'Viewers want the science behind simple two-ingredient ferments — not another recipe list.',
+    copy: 'Viewers want the science behind simple two-ingredient ferments, not another recipe list.',
     tags: ['Food science', 'Series', 'Saveable'],
     sample: 'https://www.instagram.com/futurefoodlab',
     tone: 'coral',
@@ -180,7 +180,7 @@ function ProjectCard({
             <Clapperboard size={14} /> {project.sceneCount || 0} scenes
           </span>
           <span>
-            <Clock3 size={14} /> {project.duration ? formatTime(project.duration) : '—'}
+            <Clock3 size={14} /> {project.duration ? formatTime(project.duration) : 'Not set'}
           </span>
           <span>
             <Layers size={14} /> {project.exportCount || 0} exports
@@ -309,7 +309,7 @@ export default function Dashboard({ view }: { view: 'overview' | 'projects' }) {
               </h1>
               <p className="page-subtitle">
                 Research any channel, find its content DNA, and produce a new, professionally edited video with
-                your own AI character — all in one flow.
+                your own AI character. Everything you need is in one workflow.
               </p>
             </div>
             <div className="head-date">
@@ -395,28 +395,28 @@ export default function Dashboard({ view }: { view: 'overview' | 'projects' }) {
             <StatCard
               icon={FolderKanban}
               label="Projects"
-              value={stats?.projects ?? '—'}
+              value={stats?.projects ?? '0'}
               sub="Across your studio"
               accent="#D8FF5F"
             />
             <StatCard
               icon={Clapperboard}
               label="Storyboard scenes"
-              value={stats?.scenes ?? '—'}
+              value={stats?.scenes ?? '0'}
               sub="Written, directed and ready"
               accent="#6EE7E7"
             />
             <StatCard
               icon={Download}
               label="Renders ready"
-              value={stats?.exports ?? '—'}
+              value={stats?.exports ?? '0'}
               sub={stats?.totalSeconds ? `${formatTime(stats.totalSeconds)} of edited video` : 'Drafts & platform exports'}
               accent="#FF8A5B"
             />
             <StatCard
               icon={Gauge}
               label="Avg. DNA score"
-              value={stats?.avgScore ? stats.avgScore : '—'}
+              value={stats?.avgScore ? stats.avgScore : 'N/A'}
               sub="Across analyzed references"
               accent="#A78BFA"
             />

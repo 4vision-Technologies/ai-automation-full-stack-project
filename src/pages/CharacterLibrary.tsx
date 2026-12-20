@@ -53,8 +53,8 @@ export default function CharacterLibrary() {
             Consistent faces, <em>every scene.</em>
           </h1>
           <p className="page-subtitle">
-            Studio presets are ready to cast in any project — or upload your own portrait as the reference for a new
-            on-camera AI host. The same character is composited into every generated frame.
+            Choose a studio preset for any project, or upload a portrait to create a custom on-camera character.
+            The same character appears in every generated frame.
           </p>
         </div>
         <Link to="/studio/new" className="btn btn-lime btn-lg">

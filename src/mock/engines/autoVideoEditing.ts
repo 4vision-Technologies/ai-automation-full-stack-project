@@ -15,7 +15,7 @@ const meta: EngineMeta = {
   stepLabel: 'Auto Video Edit',
   tagline: 'Combines scenes, voiceovers, effects, transitions and subtitles.',
   description:
-    'Assembles the scene clips into a finished cut — voiceover per scene, music bed, transitions, motion, colour grade, captions and titles — then encodes the draft.',
+    'Assembles scene clips into a finished cut with voiceover, music, transitions, motion, colour grade, captions and titles, then encodes the draft.',
   inputs: ['Scene clips', 'Voice, music & caption settings'],
   outputs: ['Edited draft', 'Simulated preview', 'Encoded timeline'],
   capabilities: ['Voiceover & music mix', 'Transitions & effects', 'Captions & titles', 'Draft encoding'],

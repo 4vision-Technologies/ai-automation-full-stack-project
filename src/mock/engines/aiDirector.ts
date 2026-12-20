@@ -71,7 +71,7 @@ export function generateScript(
     'Save this',
   ];
   const visualNotes = [
-    `A commanding opening frame built around “${idea.title}” — bold, immediate and impossible to scroll past.`,
+    `A commanding opening frame built around “${idea.title}”. Make it bold, immediate and impossible to scroll past.`,
     `Tactile details that mirror the tension: ${idea.tags?.[0] || theme.niche.toLowerCase()}, framed tightly with room for the headline.`,
     `A visual reveal that makes the central insight feel physical and unmistakable.`,
     `Layered textures and directional light add weight and credibility to the proof.`,

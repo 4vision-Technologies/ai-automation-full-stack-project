@@ -387,7 +387,7 @@ function seedProjects(): Project[] {
 
   // 04 — fresh DNA report (Quiet Frame)
   const creativeSample = SAMPLES[3];
-  const dnaOnly = blankProject('prj_demo_frame', creativeSample.url, 'Quiet Frame — DNA study');
+  const dnaOnly = blankProject('prj_demo_frame', creativeSample.url, 'Quiet Frame: DNA study');
   dnaOnly.createdAt = hoursAgo(21);
   dnaOnly.reference = describeReference(creativeSample.url);
   dnaOnly.dna = contentDnaEngine.run(dnaOnly.reference);
@@ -628,7 +628,7 @@ export const mockApi = {
     project.dna = dna;
     project.ideas = ideas;
     project.selectedIdeaId = null;
-    project.title = `${reference.creator} — DNA study`;
+    project.title = `${reference.creator}: DNA study`;
     if (!project.character) project.edit = defaultEdit(project);
     invalidateBelowScript(project);
     project.script = null;

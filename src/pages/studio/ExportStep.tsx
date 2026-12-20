@@ -150,7 +150,7 @@ export default function ExportStep({ project, config, onProject, goTo }: StepPro
       const { project: fresh } = await api.getProject(project.id);
       cancelledRef.current = false;
       onProject(fresh);
-      toast(`${preset.platform} export ready — preview or download below.`, 'success');
+      toast(`${preset.platform} export ready. Preview or download it below.`, 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Export failed';
       if (msg !== 'cancelled') {
@@ -205,8 +205,8 @@ export default function ExportStep({ project, config, onProject, goTo }: StepPro
             Ready for <em>every feed.</em>
           </h1>
           <p className="step-sub">
-            Render platform-optimized versions from the same edit — choose where it&rsquo;s going, confirm the frame
-            and resolution, then export.
+            Render platform-optimized versions from the same edit. Choose the destination, confirm the frame and
+            resolution, then export.
           </p>
         </div>
         <div className="script-meta-row">
@@ -402,7 +402,7 @@ export default function ExportStep({ project, config, onProject, goTo }: StepPro
                                 className="btn btn-lime btn-sm"
                                 onClick={() =>
                                   toast(
-                                    'Mock export — the real MP4 download lands once the render backend is connected.',
+                                    'Preview export. Real MP4 downloads require server rendering.',
                                     'info'
                                   )
                                 }
@@ -534,7 +534,7 @@ export default function ExportStep({ project, config, onProject, goTo }: StepPro
             <p className="export-preset-note">{preset?.note}</p>
             {resolution === '4K' && (
               <p className="export-preset-note warn">
-                <AlertCircle size={13} /> 4K renders take noticeably longer — consider exporting 1080p first.
+                <AlertCircle size={13} /> 4K renders take longer. Consider exporting at 1080p first.
               </p>
             )}
 
@@ -552,7 +552,7 @@ export default function ExportStep({ project, config, onProject, goTo }: StepPro
                 <p className="render-message">{message || 'Preparing timeline'}</p>
                 <p className="field-hint centered">
                   Rendering {dims.width}×{dims.height} · voiceover, captions, transitions and audio mix included. You can
-                  keep this tab open — the file lands in the export library automatically.
+                  keep this tab open. The file appears in your export library automatically.
                 </p>
               </div>
             ) : (
@@ -607,7 +607,7 @@ export default function ExportStep({ project, config, onProject, goTo }: StepPro
             <div className="export-modal-foot">
               <span className="mini-note">
                 {previewExport.url.startsWith('mock:')
-                  ? 'Simulated preview — frames and captions painted in the browser. Real MP4 encoding ships with the backend.'
+                  ? 'Preview frames and captions are drawn in your browser. MP4 encoding runs on the server.'
                   : 'Encoded with H.264 video + AAC audio, fast-start enabled.'}
               </span>
               <div className="export-modal-actions">
@@ -619,7 +619,7 @@ export default function ExportStep({ project, config, onProject, goTo }: StepPro
                     type="button"
                     className="btn btn-lime btn-sm"
                     onClick={() =>
-                      toast('Mock export — the real MP4 download lands once the render backend is connected.', 'info')
+                      toast('Preview export. Real MP4 downloads require server rendering.', 'info')
                     }
                   >
                     <Download size={15} /> Download MP4

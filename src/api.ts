@@ -170,7 +170,7 @@ export const formatTime = (seconds = 0) => {
 };
 
 export const formatBytes = (bytes = 0) => {
-  if (!bytes) return '—';
+  if (!bytes) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB'];
   const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
   const value = bytes / 1024 ** idx;

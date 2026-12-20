@@ -90,7 +90,7 @@ export default function IdeasStep({ project, goTo, onProject }: StepProps) {
           </h1>
           <p className="step-sub">
             Built from {project.reference?.creator || 'the reference'}&rsquo;s DNA and current format momentum. Pick one
-            to produce — or bring your own topic.
+            to produce, or bring your own topic.
           </p>
         </div>
         <button

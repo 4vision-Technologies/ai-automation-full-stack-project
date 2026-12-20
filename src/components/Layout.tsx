@@ -68,7 +68,7 @@ export default function Layout() {
             </div>
             <p>
               {configError
-                ? 'API offline — start the server to reconnect.'
+                ? 'API offline. Start the server to reconnect.'
                 : mode === 'ai'
                   ? `Connected to ${config?.health.llm.model}.`
                   : mode === 'mock'

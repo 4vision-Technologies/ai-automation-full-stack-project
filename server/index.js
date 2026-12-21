@@ -50,6 +50,7 @@ import {
   renderDraft,
   renderExport,
 } from './renderer.js';
+import { videoProviderConfig } from './ai-media.js';
 import { seedIfEmpty } from './seed.js';
 import { clamp, deepClone, uid } from './utils.js';
 
@@ -63,6 +64,8 @@ let mediaStatus = {
   ffprobe: false,
   tts: false,
   aiVideo: false,
+  videoProvider: 'kling',
+  videoModel: 'kling-4.0-flash',
   elevenLabs: false,
   voiceMap: false,
   lipsync: false,
@@ -156,8 +159,9 @@ async function mustProject(id) {
 }
 
 function validateRenderConfiguration(project, settings) {
-  if (!process.env.KLING_API_KEY) {
-    throw httpError(503, 'Real AI video rendering is unavailable: add KLING_API_KEY to the server environment. Still-image video fallback is disabled.');
+  const videoConfig = videoProviderConfig();
+  if (!videoConfig.apiKey) {
+    throw httpError(503, `Real AI video rendering is unavailable: add ${videoConfig.envKey} to the server environment. Still-image video fallback is disabled.`);
   }
   if (!mediaStatus.ffmpeg || !mediaStatus.ffprobe) {
     throw httpError(503, 'Video rendering requires ffmpeg and ffprobe on the server.');
@@ -859,7 +863,7 @@ async function start() {
   app.listen(PORT, () => {
     const llm = llmStatus();
     console.log(`\n  4Vision Technologies API ready → http://localhost:${PORT}`);
-    console.log(`  Intelligence: ${llm.configured ? `live (${llm.model})` : 'local demo engine'} · Media: ffmpeg=${mediaStatus.ffmpeg} Kling=${mediaStatus.aiVideo} ElevenLabs=${mediaStatus.elevenLabs} lip-sync=${mediaStatus.lipsync}\n`);
+    console.log(`  Intelligence: ${llm.configured ? `live (${llm.model})` : 'local demo engine'} · Media: ffmpeg=${mediaStatus.ffmpeg} ${mediaStatus.videoProvider}=${mediaStatus.aiVideo} ElevenLabs=${mediaStatus.elevenLabs} lip-sync=${mediaStatus.lipsync}\n`);
   });
 }
 

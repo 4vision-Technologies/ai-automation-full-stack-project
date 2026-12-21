@@ -3,7 +3,35 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const KLING_BASE = process.env.KLING_API_BASE || 'https://api-singapore.klingai.com';
+const META_MODEL_API_BASE = 'https://api.meta.ai/v1';
 const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
+
+export function videoProviderConfig() {
+  const provider = process.env.VIDEO_PROVIDER || 'kling';
+  if (provider === 'kling') {
+    return {
+      provider,
+      label: 'Kling 4.0 Flash',
+      model: 'kling-4.0-flash',
+      apiKey: process.env.KLING_API_KEY,
+      envKey: 'KLING_API_KEY',
+      minDuration: 3,
+      maxDuration: 20,
+    };
+  }
+  if (provider === 'meta') {
+    return {
+      provider,
+      label: 'Muse Video 2.0',
+      model: 'muse-video-2.0',
+      apiKey: process.env.META_MODEL_API_KEY,
+      envKey: 'META_MODEL_API_KEY',
+      minDuration: 4,
+      maxDuration: 30,
+    };
+  }
+  throw new Error('VIDEO_PROVIDER must be either "kling" or "meta".');
+}
 
 function klingHeaders() {
   const key = process.env.KLING_API_KEY;
@@ -26,7 +54,7 @@ async function readJson(response, label) {
     throw new Error(`${label} returned non-JSON (${response.status}): ${body.slice(0, 400)}`);
   }
   if (!response.ok || (typeof data.code === 'number' && data.code !== 0)) {
-    throw new Error(`${label} failed (${response.status}): ${data.message || body.slice(0, 400)}`);
+    throw new Error(`${label} failed (${response.status}): ${data.message || data.error?.message || body.slice(0, 400)}`);
   }
   return data;
 }
@@ -195,6 +223,115 @@ export async function generateKlingScene({
   if (video.length === 0) throw new Error('Kling returned an empty video file.');
   await fs.writeFile(outputPath, video);
   return { outputPath, taskId, provider: 'kling-4.0-flash', duration: seconds };
+}
+
+/** Generate one real moving scene with Muse Video 2.0. */
+export async function generateMuseVideoScene({
+  framePath,
+  scene,
+  project,
+  duration,
+  aspect,
+  motionStyle = 'dynamic',
+  outputPath,
+  onStatus = () => {},
+  existingTaskId = null,
+  onTaskCreated = async () => {},
+  onTaskFailed = async () => {},
+}) {
+  const { apiKey } = videoProviderConfig();
+  if (!apiKey) {
+    throw new Error('Muse Video generation is unavailable: META_MODEL_API_KEY is not configured on the server.');
+  }
+  const seconds = Math.round(Number(duration));
+  if (!Number.isFinite(seconds) || seconds < 4 || seconds > 30) {
+    throw new Error(`Muse Video 2.0 requires each generated scene to be 4–30 seconds; received ${duration}.`);
+  }
+  const supportedRatios = new Set(['16:9', '9:16', '4:3', '3:4', '1:1', '21:9']);
+  if (!supportedRatios.has(aspect)) {
+    throw new Error(`Muse Video 2.0 does not support the ${aspect} aspect ratio.`);
+  }
+
+  const image = await fs.readFile(framePath);
+  const extension = path.extname(framePath).toLowerCase();
+  const mime = extension === '.jpg' || extension === '.jpeg' ? 'image/jpeg' : 'image/png';
+  const imageUrl = `data:${mime};base64,${image.toString('base64')}`;
+  const character = project.character?.name || 'the main character';
+  const design = [project.character?.description, project.character?.style, project.character?.wardrobe, project.character?.framing]
+    .filter(Boolean)
+    .join('; ');
+  const action = scene.action || 'performs the scene naturally';
+  const visual = scene.visual || scene.description || scene.title || scene.label || 'a cinematic setting';
+  const prompt = [
+    `Animate @Image1 into a cinematic ${aspect} video clip. Preserve the identity, appearance, clothing, colors, and composition of ${character}.`,
+    design ? `Character design: ${design}.` : '',
+    `Scene setting: ${visual}. Character action: ${action}.`,
+    `Expression: ${scene.expression || project.character?.expression || 'natural and expressive'}.`,
+    `Pose: ${scene.pose || project.character?.pose || 'natural posture'}. Camera: ${scene.camera || 'gentle cinematic tracking shot'}.`,
+    `Movement intensity: ${motionStyle === 'subtle' ? 'restrained and natural' : 'expressive and clearly visible'}.`,
+    'Use believable gestures, environmental motion, realistic physics, and subtle facial expression changes. No cuts, on-screen text, or logos.',
+    'Do not add spoken dialogue or music; the studio adds its own voiceover and soundtrack.',
+  ].filter(Boolean).join(' ');
+  const intervalMs = pollInterval('META_VIDEO_POLL_INTERVAL_MS', 12000);
+  const timeoutMs = pollTimeout('META_VIDEO_POLL_TIMEOUT_MS', 900000);
+  const headers = { Authorization: `Bearer ${apiKey}` };
+
+  let videoId = existingTaskId;
+  if (!videoId) {
+    onStatus('Submitting scene to Muse Video');
+    const createResponse = await fetch(`${META_MODEL_API_BASE}/videos`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'muse-video-2.0',
+        prompt,
+        reference_images: [{ image_url: imageUrl }],
+        duration: seconds,
+        ratio: aspect,
+      }),
+      signal: AbortSignal.timeout(90000),
+    });
+    const created = await readJson(createResponse, 'Muse Video create job');
+    videoId = created.id;
+    if (!videoId) throw new Error('Muse Video did not return a video ID.');
+    await onTaskCreated(videoId);
+  } else {
+    onStatus(`Resuming Muse Video job ${videoId}`);
+  }
+
+  const deadline = Date.now() + timeoutMs;
+  let completed = false;
+  while (Date.now() < deadline) {
+    await sleep(intervalMs);
+    const response = await fetchReadOnly(`${META_MODEL_API_BASE}/videos/${encodeURIComponent(videoId)}`, {
+      headers,
+      timeoutMs: 45000,
+      label: 'Muse Video job status',
+    });
+    const video = await readJson(response, 'Muse Video job status');
+    onStatus(`Muse Video status: ${video.status || 'processing'}`);
+    if (video.status === 'failed') {
+      await onTaskFailed(videoId);
+      throw new Error(`Muse Video generation failed: ${taskFailureMessage(video.error, 'Provider reported a failed job.')}`);
+    }
+    if (video.status === 'completed') {
+      completed = true;
+      break;
+    }
+  }
+  if (!completed) throw new Error(`Muse Video job ${videoId} did not finish before timeout.`);
+
+  onStatus('Downloading generated video scene');
+  const videoResponse = await fetchReadOnly(`${META_MODEL_API_BASE}/videos/${encodeURIComponent(videoId)}/content`, {
+    headers,
+    timeoutMs: 180000,
+    label: 'Muse Video download',
+  });
+  if (!videoResponse.ok) throw new Error(`Muse Video download failed (${videoResponse.status}).`);
+  const video = Buffer.from(await videoResponse.arrayBuffer());
+  if (video.length === 0) throw new Error('Muse Video returned an empty video file.');
+  await fs.writeFile(outputPath, video);
+  return { outputPath, taskId: videoId, provider: 'muse-video-2.0', duration: seconds };
 }
 
 /** Generate speech with the requested ElevenLabs voice ID. */

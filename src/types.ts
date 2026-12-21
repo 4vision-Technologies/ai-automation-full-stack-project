@@ -84,6 +84,8 @@ export interface AppConfig {
       ffprobe: boolean;
       tts: boolean;
       aiVideo: boolean;
+      videoProvider: 'kling' | 'meta';
+      videoModel: string;
       elevenLabs: boolean;
       voiceMap: boolean;
       lipsync: boolean;

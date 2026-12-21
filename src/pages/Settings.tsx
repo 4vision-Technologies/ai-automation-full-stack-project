@@ -32,7 +32,9 @@ VITE_API_MODE=mock
 VITE_API_MODE=live
 
 # Server-side real AI video, speech and optional lip-sync
+VIDEO_PROVIDER=kling
 KLING_API_KEY=
+META_MODEL_API_KEY=
 ELEVENLABS_API_KEY=
 ELEVENLABS_VOICE_ID=
 # Optional JSON map from Studio voice names to ElevenLabs voice IDs
@@ -97,7 +99,7 @@ const STACK: {
   },
   {
     component: 'Video generation',
-    tech: 'Kling 4.0 Flash',
+    tech: 'Kling 4.0 Flash / Muse Video 2.0',
     detail: 'Real image-to-video clips per storyboard scene',
     icon: Clapperboard,
     status: 'today',
@@ -405,8 +407,8 @@ export default function Settings() {
                 <StatusRow
                   ok={Boolean(media?.aiVideo)}
                   icon={Clapperboard}
-                  title="Kling AI video"
-                  detail={media?.aiVideo ? 'Configured · final renders use generated video clips' : 'Not configured · final video rendering is blocked, not replaced with still-image motion'}
+                  title={media?.videoProvider === 'meta' ? 'Muse Video 2.0' : 'Kling 4.0 Flash'}
+                  detail={media?.aiVideo ? 'Configured · final renders use generated video clips' : `Not configured · set ${media?.videoProvider === 'meta' ? 'META_MODEL_API_KEY' : 'KLING_API_KEY'} on the server`}
                 />
                 <StatusRow
                   ok={Boolean(media?.elevenLabs)}

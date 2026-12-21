@@ -8,7 +8,13 @@ import { aspectDims, resolveCharacterPath } from './frames.js';
 import { synthesizeMusic } from './music.js';
 import { projectFile, projectUrl } from './store.js';
 import { clamp, hashString, uid } from './utils.js';
-import { generateElevenLabsLipsync, generateElevenLabsSpeech, generateKlingScene } from './ai-media.js';
+import {
+  generateElevenLabsLipsync,
+  generateElevenLabsSpeech,
+  generateKlingScene,
+  generateMuseVideoScene,
+  videoProviderConfig,
+} from './ai-media.js';
 
 const FPS = 24;
 const BG_IDS = new Set(BACKGROUNDS.map((bg) => bg.id));
@@ -306,6 +312,7 @@ function colorGradeFilter(grade) {
 }
 
 export async function renderVideo(project, options = {}) {
+  const videoConfig = videoProviderConfig();
   const settings = normalizeSettings(project, options.settings);
   const aspect = options.aspect || '9:16';
   const resolution = options.resolution || '1080p';
@@ -313,8 +320,8 @@ export async function renderVideo(project, options = {}) {
   const scenes = project.script?.scenes || [];
   if (!scenes.length) throw new Error('No storyboard scenes to render');
   if (!project.character?.name) throw new Error('Choose a character before rendering');
-  if (!process.env.KLING_API_KEY) {
-    throw new Error('Real AI video rendering is unavailable: KLING_API_KEY is not configured on the server. No still-image video was created.');
+  if (!videoConfig.apiKey) {
+    throw new Error(`Real AI video rendering is unavailable: ${videoConfig.envKey} is not configured on the server. No still-image video was created.`);
   }
   const characterImagePath = await resolveCharacterPath(project);
   if (!characterImagePath) {
@@ -368,8 +375,8 @@ export async function renderVideo(project, options = {}) {
       const voiceDur = voiceClips[i]?.duration || 0;
       const rawSeconds = voiceDur > 0 ? Math.max(base * 0.82, lead + voiceDur + tail) : base;
       const seconds = Math.max(3, Math.ceil(rawSeconds));
-      if (seconds > 20) {
-        throw new Error(`Scene ${i + 1} needs ${seconds} seconds for its audio, but Kling 4.0 Flash supports at most 20 seconds per scene. Shorten the line and retry.`);
+      if (seconds > videoConfig.maxDuration) {
+        throw new Error(`Scene ${i + 1} needs ${seconds} seconds for its audio, but ${videoConfig.label} supports at most ${videoConfig.maxDuration} seconds per scene. Shorten the line and retry.`);
       }
       return { seconds };
     });
@@ -425,7 +432,7 @@ export async function renderVideo(project, options = {}) {
         ? await fileSignature(voiceClips[i].wav)
         : '';
       const signature = mediaSignature({
-        model: 'kling-4.0-flash',
+        model: videoConfig.model,
         scene: scenes[i],
         frameHash,
         audioHash,
@@ -447,14 +454,14 @@ export async function renderVideo(project, options = {}) {
         if (typeof taskState.taskId === 'string' && taskState.taskId.trim()) {
           existingTaskId = taskState.taskId;
         } else {
-          console.warn(`[render] ignoring invalid Kling task record ${path.basename(taskFile)}`);
+          console.warn(`[render] ignoring invalid video task record ${path.basename(taskFile)}`);
           await fs.rm(taskFile, { force: true });
         }
       } catch (error) {
         if (error.code === 'ENOENT') {
           existingTaskId = null;
         } else if (error instanceof SyntaxError) {
-          console.warn(`[render] ignoring malformed Kling task record ${path.basename(taskFile)}`);
+          console.warn(`[render] ignoring malformed video task record ${path.basename(taskFile)}`);
           await fs.rm(taskFile, { force: true });
         } else {
           throw error;
@@ -480,11 +487,14 @@ export async function renderVideo(project, options = {}) {
       } catch (error) {
         if (error.code !== 'ENOENT') throw error;
         const providerClip = path.join(workDir, `clip-${i}-provider.mp4`);
-        await generateKlingScene({
+        const generateScene = videoConfig.provider === 'meta' ? generateMuseVideoScene : generateKlingScene;
+        await generateScene({
           framePath: frameFiles[i],
           scene: scenes[i],
           project,
-          duration: planned[i].seconds,
+          duration: videoConfig.provider === 'meta'
+            ? Math.max(videoConfig.minDuration, planned[i].seconds)
+            : planned[i].seconds,
           aspect,
           motionStyle: settings.motion,
           outputPath: providerClip,
@@ -538,7 +548,7 @@ export async function renderVideo(project, options = {}) {
         sceneId: scenes[i].id,
         url: projectUrl(project.id, 'generated-media', path.basename(cachedClip)),
         duration: planned[i].seconds,
-        provider: 'kling-4.0-flash',
+        provider: videoConfig.model,
         lipSynced,
       });
       report(50 + (30 * (i + 1)) / scenes.length, `AI video scene ready · ${i + 1}/${scenes.length}`);
@@ -783,6 +793,7 @@ export async function renderExport(project, { preset = {}, aspect = '9:16', reso
 }
 
 export async function environmentStatus() {
+  const videoConfig = videoProviderConfig();
   const [ffmpeg, ffprobe, say] = await Promise.all([
     checkTool('ffmpeg', ['-version']),
     checkTool('ffprobe', ['-version']),
@@ -796,7 +807,9 @@ export async function environmentStatus() {
     ffmpeg,
     ffprobe,
     tts: elevenLabs || (say && process.env.NODE_ENV !== 'production'),
-    aiVideo: Boolean(process.env.KLING_API_KEY),
+    aiVideo: Boolean(videoConfig.apiKey),
+    videoProvider: videoConfig.provider,
+    videoModel: videoConfig.model,
     elevenLabs,
     voiceMap: Boolean(process.env.ELEVENLABS_VOICE_MAP),
     lipsync: elevenLabs && process.env.ELEVENLABS_LIPSYNC_ENABLED === 'true',

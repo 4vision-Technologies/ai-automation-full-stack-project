@@ -7,13 +7,15 @@ import test from 'node:test';
 import sharp from 'sharp';
 
 const originalEnv = new Map(
-  ['DATA_DIR', 'NODE_ENV', 'KLING_API_KEY', 'KLING_POLL_INTERVAL_MS', 'KLING_POLL_TIMEOUT_MS',
+  ['DATA_DIR', 'NODE_ENV', 'VIDEO_PROVIDER', 'KLING_API_KEY', 'KLING_POLL_INTERVAL_MS', 'KLING_POLL_TIMEOUT_MS',
+    'META_MODEL_API_KEY', 'META_VIDEO_POLL_INTERVAL_MS', 'META_VIDEO_POLL_TIMEOUT_MS',
     'ELEVENLABS_API_KEY', 'ELEVENLABS_VOICE_ID', 'ELEVENLABS_VOICE_MAP']
     .map((key) => [key, process.env[key]])
 );
 const dataDirectory = await fs.mkdtemp(path.join(os.tmpdir(), '4vision-render-test-'));
 process.env.DATA_DIR = dataDirectory;
 process.env.NODE_ENV = 'test';
+process.env.VIDEO_PROVIDER = 'kling';
 
 const { projectFile } = await import('./store.js');
 const { renderVideo } = await import('./renderer.js');
@@ -69,7 +71,8 @@ test('renderer assembles cached Kling clips and ElevenLabs speech into moving MP
   const audioBytes = await fs.readFile(providerAudio);
   const originalFetch = globalThis.fetch;
   const originalKeys = new Map(
-    ['KLING_API_KEY', 'KLING_POLL_INTERVAL_MS', 'KLING_POLL_TIMEOUT_MS', 'ELEVENLABS_API_KEY', 'ELEVENLABS_VOICE_ID', 'ELEVENLABS_VOICE_MAP']
+    ['VIDEO_PROVIDER', 'KLING_API_KEY', 'KLING_POLL_INTERVAL_MS', 'KLING_POLL_TIMEOUT_MS',
+      'ELEVENLABS_API_KEY', 'ELEVENLABS_VOICE_ID', 'ELEVENLABS_VOICE_MAP']
       .map((key) => [key, process.env[key]])
   );
   process.env.KLING_API_KEY = 'test-kling-key';
@@ -172,6 +175,85 @@ test('renderer assembles cached Kling clips and ElevenLabs speech into moving MP
       ]);
     }
     assert.notDeepEqual(await fs.readFile(frameOne), await fs.readFile(frameTwo), 'the final scene should contain motion');
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of originalKeys) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('renderer selects Muse Video and pads short scenes to its minimum duration', async () => {
+  const projectId = 'meta-render-test-project';
+  const assetsPath = projectFile(projectId, 'assets');
+  await fs.mkdir(assetsPath, { recursive: true });
+  await sharp({ create: { width: 400, height: 600, channels: 3, background: '#6d4cff' } })
+    .png()
+    .toFile(path.join(assetsPath, 'character.png'));
+
+  const providerVideo = path.join(dataDirectory, 'meta-provider-video.mp4');
+  execFileSync('ffmpeg', [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=24:duration=4',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+    '-an', providerVideo,
+  ]);
+  const videoBytes = await fs.readFile(providerVideo);
+  const originalFetch = globalThis.fetch;
+  const originalKeys = new Map(
+    ['VIDEO_PROVIDER', 'META_MODEL_API_KEY', 'META_VIDEO_POLL_INTERVAL_MS', 'META_VIDEO_POLL_TIMEOUT_MS']
+      .map((key) => [key, process.env[key]])
+  );
+  process.env.VIDEO_PROVIDER = 'meta';
+  process.env.META_MODEL_API_KEY = 'test-meta-key';
+  process.env.META_VIDEO_POLL_INTERVAL_MS = '1000';
+  process.env.META_VIDEO_POLL_TIMEOUT_MS = '5000';
+  let generatedDuration;
+  globalThis.fetch = async (input, options = {}) => {
+    const url = String(input);
+    if (url === 'https://api.meta.ai/v1/videos') {
+      generatedDuration = JSON.parse(options.body).duration;
+      assert.equal(options.headers.Authorization, 'Bearer test-meta-key');
+      return new Response(JSON.stringify({ id: 'meta-render-task', status: 'queued' }), { status: 200 });
+    }
+    if (url.endsWith('/videos/meta-render-task')) {
+      return new Response(JSON.stringify({ id: 'meta-render-task', status: 'completed' }), { status: 200 });
+    }
+    if (url.endsWith('/videos/meta-render-task/content')) return new Response(videoBytes, { status: 200 });
+    throw new Error(`Unexpected request: ${url}`);
+  };
+
+  const project = {
+    id: projectId,
+    title: 'Muse provider selection',
+    character: { name: 'Test Host', imageFile: 'character.png', voiceId: 'none' },
+    script: {
+      scenes: [{
+        id: 'scene_one',
+        title: 'A moving scene',
+        visual: 'A bright studio with a moving host.',
+        action: 'The host gestures naturally.',
+        duration: 3,
+      }],
+    },
+    edit: { settings: {} },
+  };
+
+  try {
+    const outputPath = projectFile(projectId, 'draft', 'meta.mp4');
+    const result = await renderVideo(project, {
+      aspect: '9:16',
+      resolution: '720p',
+      width: 360,
+      height: 640,
+      settings: { voiceId: 'none', music: 'none', captions: false, colorGrade: 'none' },
+      outputPath,
+      workId: 'meta-render',
+    });
+    assert.equal(generatedDuration, 4);
+    assert.equal(result.sceneAssets[0].provider, 'muse-video-2.0');
+    assert.equal(result.duration, 3);
   } finally {
     globalThis.fetch = originalFetch;
     for (const [key, value] of originalKeys) {

@@ -7,6 +7,7 @@ import {
   generateElevenLabsLipsync,
   generateElevenLabsSpeech,
   generateKlingScene,
+  generateMuseVideoScene,
 } from './ai-media.js';
 
 async function withTempDir(runTest) {
@@ -173,6 +174,106 @@ test('Kling resumes a saved task without creating a duplicate provider job', asy
         assert.equal(result.taskId, 'saved-task');
         assert.equal(requests.some((url) => url.endsWith('/image-to-video/kling-4.0-flash')), false);
         assert.deepEqual(await fs.readFile(outputPath), videoBytes);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+});
+
+test('Muse Video creates, polls, and downloads a scene with its image reference', async () => {
+  await withTempDir(async (directory) => {
+    const framePath = path.join(directory, 'frame.jpg');
+    const outputPath = path.join(directory, 'scene.mp4');
+    const videoBytes = Buffer.from('mock-muse-video');
+    await fs.writeFile(framePath, Buffer.from('jpeg-frame'));
+
+    await withEnv({
+      VIDEO_PROVIDER: 'meta',
+      META_MODEL_API_KEY: 'test-meta-key',
+      META_VIDEO_POLL_INTERVAL_MS: '1000',
+      META_VIDEO_POLL_TIMEOUT_MS: '5000',
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      const requests = [];
+      globalThis.fetch = async (input, options = {}) => {
+        const url = String(input);
+        requests.push({ url, options });
+        if (url === 'https://api.meta.ai/v1/videos') {
+          const body = JSON.parse(options.body);
+          assert.equal(body.model, 'muse-video-2.0');
+          assert.equal(body.duration, 4);
+          assert.equal(body.ratio, '9:16');
+          assert.match(body.prompt, /@Image1/);
+          assert.match(body.reference_images[0].image_url, /^data:image\/jpeg;base64,/);
+          return jsonResponse({ id: 'video-123', status: 'queued' });
+        }
+        if (url === 'https://api.meta.ai/v1/videos/video-123') {
+          return jsonResponse({ id: 'video-123', status: 'completed' });
+        }
+        if (url === 'https://api.meta.ai/v1/videos/video-123/content') {
+          return new Response(videoBytes, { status: 200 });
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      };
+
+      try {
+        const result = await generateMuseVideoScene({
+          framePath,
+          scene: { action: 'The character turns and waves' },
+          project: { character: { name: 'Maya' } },
+          duration: 4,
+          aspect: '9:16',
+          outputPath,
+        });
+        assert.equal(result.taskId, 'video-123');
+        assert.equal(result.provider, 'muse-video-2.0');
+        assert.deepEqual(await fs.readFile(outputPath), videoBytes);
+        assert.equal(requests.length, 3);
+        assert.equal(requests[0].options.headers.Authorization, 'Bearer test-meta-key');
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+});
+
+test('Muse Video task failures report the provider reason and clear the saved task', async () => {
+  await withTempDir(async (directory) => {
+    const framePath = path.join(directory, 'frame.png');
+    await fs.writeFile(framePath, Buffer.from('frame'));
+    await withEnv({
+      VIDEO_PROVIDER: 'meta',
+      META_MODEL_API_KEY: 'test-meta-key',
+      META_VIDEO_POLL_INTERVAL_MS: '1000',
+      META_VIDEO_POLL_TIMEOUT_MS: '5000',
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      let failedTaskId = null;
+      globalThis.fetch = async (input) => {
+        const url = String(input);
+        if (url === 'https://api.meta.ai/v1/videos') {
+          return jsonResponse({ id: 'video-failed', status: 'queued' });
+        }
+        if (url.endsWith('/videos/video-failed')) {
+          return jsonResponse({ status: 'failed', error: { message: 'content rejected' } });
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      };
+      try {
+        await assert.rejects(
+          generateMuseVideoScene({
+            framePath,
+            scene: {},
+            project: {},
+            duration: 4,
+            aspect: '9:16',
+            outputPath: path.join(directory, 'scene.mp4'),
+            onTaskFailed: async (id) => { failedTaskId = id; },
+          }),
+          /Muse Video generation failed: content rejected/
+        );
+        assert.equal(failedTaskId, 'video-failed');
       } finally {
         globalThis.fetch = originalFetch;
       }
